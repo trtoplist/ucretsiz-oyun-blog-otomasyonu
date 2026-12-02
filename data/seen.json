@@ -481,9 +481,24 @@
       "title": "Bet Shop Simulator Prologue",
       "created_at": "2026-12-01T03:28:04.292709+00:00",
       "url": "https://store.steampowered.com/app/4773320/"
+    },
+    "steam:5415090": {
+      "title": "Abandoned Below",
+      "created_at": "2026-12-02T03:51:54.667185+00:00",
+      "url": "https://store.steampowered.com/app/5415090/"
+    },
+    "steam:5008260": {
+      "title": "ShootyCraft",
+      "created_at": "2026-12-02T03:51:54.667185+00:00",
+      "url": "https://store.steampowered.com/app/5008260/"
+    },
+    "steam:4712430": {
+      "title": "Monster Meadows - Online Board Game",
+      "created_at": "2026-12-02T03:51:54.667185+00:00",
+      "url": "https://store.steampowered.com/app/4712430/"
     }
   },
   "translation_usage": {
-    "2026-12-01": 0
+    "2026-12-02": 0
   }
 }
