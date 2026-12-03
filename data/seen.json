@@ -496,9 +496,19 @@
       "title": "Monster Meadows - Online Board Game",
       "created_at": "2026-12-02T03:51:54.667185+00:00",
       "url": "https://store.steampowered.com/app/4712430/"
+    },
+    "steam:5115470": {
+      "title": "TASK: GOLIATH — The Last Organics",
+      "created_at": "2026-12-03T08:35:40.583523+00:00",
+      "url": "https://store.steampowered.com/app/5115470/"
+    },
+    "steam:5478710": {
+      "title": "EXOSECTOR",
+      "created_at": "2026-12-03T08:35:40.583523+00:00",
+      "url": "https://store.steampowered.com/app/5478710/"
     }
   },
   "translation_usage": {
-    "2026-12-02": 0
+    "2026-12-03": 0
   }
 }
