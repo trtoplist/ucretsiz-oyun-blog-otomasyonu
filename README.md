@@ -1,13 +1,13 @@
 # Ücretsiz Oyun Blogger Taslak Otomasyonu
 
-Bu paket, `freesteamkeyalma.blogspot.com` için günde dört kez resmî oyun mağazalarını kontrol eder ve doğruladığı yeni oyunlar için Blogger'da **taslak** oluşturur. Otomatik yayımlama yoktur. İlk denemeden önce bu klasördeki `config.json` değerlerini inceleyin.
+Bu paket, `freesteamkeyalma.blogspot.com` için günde iki kez resmî oyun mağazalarını kontrol eder ve doğruladığı yeni oyunlar için Blogger'da **taslak** oluşturur. Otomatik yayımlama yoktur. İlk denemeden önce bu klasördeki `config.json` değerlerini inceleyin.
 
 ## Şu an gerçekten desteklenen kaynaklar
 
 - **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
 - **Epic Games Store:** Resmî Türkiye ücretsiz oyun/promosyon servisi. Yalnızca tam oyun (DLC/demo/bundle değil), aktif ve bitiş tarihi olan, fiyatı gerçekten sıfır görünen oyunlar alınır.
 
-Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Her yazının başında otomatik çeviri olduğu ve bunun oyunda Türkçe dil desteği anlamına gelmediği açıkça belirtilir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir. Çeviri taslakta kontrol edilmelidir.
+Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Tekrarlayan çeviri uyarıları blog yazısına eklenmez; otomatik çeviri kullanıldıysa GitHub Actions çalışma özetinde taslağı yayımlamadan önce kontrol edilmesi gerektiği işaretlenir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir.
 
 Diğer istenen mağazalar (GOG, Prime Gaming, itch.io, Ubisoft Connect, EA app, Humble Bundle, Fanatical, Game Pass ve PlayStation Plus) bu sürümde henüz taranmaz. GitHub çalışma özetinde eksik kaynaklar listelenir. Bu mağazalarda abonelik gerektiren veya süreli oyunları kapsamak için her birinin kendi resmî verisi ve koşul/son tarih kontrolü ayrıca doğrulanmalıdır. Yalnızca resmî mağaza bağlantısı, açık erişim türü ve gerekli tarih/üyelik bilgisi güvenilir biçimde alınabildiğinde etkinleştirin.
 
@@ -22,11 +22,36 @@ Diğer istenen mağazalar (GOG, Prime Gaming, itch.io, Ubisoft Connect, EA app, 
 - Blogger API v3, yazı düzenleyicisindeki "Arama Açıklaması" alanını desteklemiyor; `customMetaData` API'de kullanılmıyor. Bu nedenle otomasyon API üzerinden bu alanı dolduramaz. Kısa SEO açıklaması taslak gövdesinin başında ve yeni taslak oluştuğunda Actions özetinde "Blogger arama açıklaması önerisi" olarak gösterilir. Arzu edersen bu metni Blogger'daki Arama Açıklaması alanına elle kopyalayabilirsin. Google, arama sonucunda bu açıklamayı kullanmayı garanti etmez.
 - Tekilleştirme kampanya bazındadır: Epic için aynı oyunun aynı ücretsiz dönem başlangıç/bitiş tarihleri tekrar taslak olmaz; Epic oyunu daha sonra farklı tarihlerle yeniden ücretsiz verirse yeni kampanya olarak taslaklanabilir. Süresiz Steam F2P oyunları Steam App ID ile tekilleştirilir ve tekrar taslaklanmaz. Eski Epic oyun-kimliği kayıtları yeni kampanya anahtarına bir kez taşınır; geçiş sırasında mevcut kampanya tekrar yayımlanmaz.
 - Blogger'a yayımlanmadan önce çeviri metnini, dil desteği bilgisini ve mağaza koşullarını taslakta kontrol edin.
-- Her çalıştırmada en fazla 3 taslak oluşturulur.
+- Her çalıştırmada en fazla 1 taslak oluşturulur; günde iki kontrol planlanır. Yeni kaynak metninde gerçek bilgi yoksa tahmin eklemeyin.
+
+## İçerik kalitesi ve SEO davranışı
+
+- Yazı gövdesi oyun adı, mağazanın doğruladığı teklif türü, varsa tür, kampanya bitişi, dil desteği ve kaynak açıklamasını kullanır. Bilinmeyen tür etiketi eklenmez; kaynakta olmayan sistem gereksinimi bölümü yazılmaz.
+- Oyun açıklaması tek paragraf olarak resmî mağazadan alınır. Türkçe değilse en çok 500 baytlık bu açıklama MyMemory ile otomatik çevrilir; başarısız veya doğrulanamayan çeviride taslak oluşturulmaz. Otomatik çeviri uyarısı yazı gövdesinde tekrarlanmaz; editör uyarısı yalnızca Actions özetinde gösterilir. Dil desteği mağaza verisinden ayrıca belirtilir.
+- Otomasyon her çalıştırmada en fazla bir taslak üretir ve hiçbir şeyi yayımlamaz. Taslakları insan incelemesinden geçirin; kısa veya tekrarlı mağaza metni, indeks garantisi vermez.
+- Blogger API Arama Açıklaması alanını doldurmadığı için her taslakta 150 karakterlik arama açıklaması önerisi Actions özetinde sunulur; Blogger düzenleyicisindeki alana elle kopyalanmalıdır. Sitemap ve URL denetimi Search Console'da ayrıca izlenmelidir.
+
+## SEO ve üretken arama (GEO)
+
+Google, yapay zekâlı arama özellikleri için ayrı bir şema veya özel bir GEO işaretlemesi istemiyor; temel SEO, taranabilirlik ve insanlar için faydalı, doğru içerik geçerli olmaya devam ediyor. Bu otomasyon yazının başına teklifi ve bitiş tarihini doğrudan özetler; ardından doğrulanmış tür, dil desteği ve resmî mağaza kaynağını verir. Kaynakta olmayan SSS, sistem bilgisi veya oyun iddiası eklemez. Bu biçim görünürlük ya da dizine eklenme garantisi vermez. [Google’ın üretken yapay zekâ arama rehberi](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide).
+
+## Blogger tema ve reklam yerleşimi
+
+`themes/gamer-seo-overrides.css` koyu oyun mağazası görünümünü, masaüstünde iki sütunlu yayın kartlarını ve mobil okunabilirliği sağlar. `scripts/build_blogger_theme.py`, Blogger XML'ine bu CSS'i ekler; mevcut `ContactForm1` gadget'ını yalnızca `/p/iletisim.html` sayfasında görünmek üzere ana içeriğe, `PageList2` ile `ReportAbuse1` gadget'larını altbilgiye taşır. Öne çıkan yayın ve popüler yayınlar ana sayfayla sınırlandırılır. Widget kimlikleri/içerikleri, AdSense kodları ve Gamekit yönlendirme gadget'ları korunur. Depoda kişiye özel tema yedeği veya oluşturulmuş tam tema XML'i tutulmaz.
+
+Tema XML'i hazırlamak için Blogger Tema ekranından yeni bir yedek indirin ve betiğe kaynak gösterin:
+
+```powershell
+python scripts/build_blogger_theme.py `
+  --source "C:\Users\<kullanıcı>\Downloads\theme-<blog-id>.xml" `
+  --output "C:\Users\<kullanıcı>\Downloads\freesteamkey-gamer-theme-preview.xml"
+```
+
+Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri, içerikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
 
 ## Ücretsiz çalışma
 
-GitHub Actions zamanlaması günde dört kez UTC 01:00, 07:00, 13:00 ve 19:00'dadır (Türkiye'de yaklaşık 04:00, 10:00, 16:00 ve 22:00). GitHub zamanlamaları gecikebilir. GitHub zamanlamaları gecikebilir. Herkese açık depoda kod herkese görünür; kod içinde parola veya OAuth değeri bulunmaz. Actions ücretsiz kullanımı GitHub planı ve güncel kullanım sınırlarına tabidir.
+GitHub Actions zamanlaması günde iki kez UTC 06:00 ve 18:00 olarak ayarlıdır (Türkiye saatiyle yaklaşık 09:00 ve 21:00). GitHub zamanlamaları gecikebilir. Herkese açık depoda kod herkese görünür; kod içinde parola veya OAuth değeri bulunmaz. Actions ücretsiz kullanımı GitHub planı ve güncel kullanım sınırlarına tabidir.
 
 GitHub'da **Settings → Notifications → Actions** altında e-posta bildirimini açıp yalnızca başarısız çalışmalar seçeneğini kapatırsanız iş akışı tamamlandığında e-posta alabilirsiniz. Zamanlanmış çalışmaların bildirimi, iş akışını etkinleştiren GitHub kullanıcısına gönderilir. Her yeni taslak için ek bir e-posta servisi kullanılmaz.
 
@@ -71,4 +96,6 @@ print("Kaynak notları:", notes)
 ## Lisans
 
 Kod MIT Lisansı ile sunulur. Mağaza adları ve görselleri kendi hak sahiplerine aittir.
+
+
 

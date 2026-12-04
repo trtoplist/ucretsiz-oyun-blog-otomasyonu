@@ -17,7 +17,7 @@
     "PlayStation"
   ],
   "steam_recent_release_days": 120,
-  "max_posts_per_run": 3,
+  "max_posts_per_run": 1,
   "campaign_safety_hours": 2,
   "draft_only": true
 }
