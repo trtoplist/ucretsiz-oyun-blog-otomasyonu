@@ -3,7 +3,7 @@ name: Ücretsiz oyunları kontrol et
 on:
   schedule:
     # GitHub Actions schedule uses UTC and may be delayed by platform load.
-    - cron: "0 1,7,13,19 * * *"
+    - cron: "0 6,18 * * *"
   workflow_dispatch:
 
 permissions:
