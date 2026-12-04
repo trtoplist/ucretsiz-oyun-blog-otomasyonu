@@ -37,7 +37,7 @@ Google, yapay zekâlı arama özellikleri için ayrı bir şema veya özel bir G
 
 ## Blogger tema ve reklam yerleşimi
 
-`themes/gamer-seo-overrides.css` koyu oyun mağazası görünümünü ve mobil okunabilirliği sağlar. `scripts/build_blogger_theme.py`, Blogger'dan indirilen mevcut tema XML'ine yalnızca CSS ekler; tema yapısını, gadget kimliklerini ve HTML/JavaScript gadget içeriklerini değiştirmez. Depoda kişiye özel tema yedeği veya oluşturulmuş tam tema XML'i tutulmaz.
+`themes/gamer-seo-overrides.css` koyu oyun mağazası görünümünü, masaüstünde iki sütunlu yayın kartlarını ve mobil okunabilirliği sağlar. `scripts/build_blogger_theme.py`, Blogger XML'ine bu CSS'i ekler; mevcut `ContactForm1` gadget'ını yalnızca `/p/iletisim.html` sayfasında görünmek üzere ana içeriğe, `PageList2` ile `ReportAbuse1` gadget'larını altbilgiye taşır. Öne çıkan yayın ve popüler yayınlar ana sayfayla sınırlandırılır. Widget kimlikleri/içerikleri, AdSense kodları ve Gamekit yönlendirme gadget'ları korunur. Depoda kişiye özel tema yedeği veya oluşturulmuş tam tema XML'i tutulmaz.
 
 Tema XML'i hazırlamak için Blogger Tema ekranından yeni bir yedek indirin ve betiğe kaynak gösterin:
 
@@ -47,7 +47,7 @@ python scripts/build_blogger_theme.py `
   --output "C:\Users\<kullanıcı>\Downloads\freesteamkey-gamer-theme-preview.xml"
 ```
 
-Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
+Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri, içerikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
 
 ## Ücretsiz çalışma
 
@@ -96,5 +96,6 @@ print("Kaynak notları:", notes)
 ## Lisans
 
 Kod MIT Lisansı ile sunulur. Mağaza adları ve görselleri kendi hak sahiplerine aittir.
+
 
 

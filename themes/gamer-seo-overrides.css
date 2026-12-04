@@ -97,6 +97,108 @@ button, .flat-button, .blog-pager a, .post-button {
   border-radius: 999px;
 }
 
+/* Highlight the newest post without inheriting Contempo's coral feature panel. */
+#FeaturedPost1 .big-post-title, .FeaturedPost .big-post-title {
+  background: linear-gradient(145deg, #17233a, #111a2e) !important;
+  border: 1px solid var(--game-border);
+  color: var(--game-text) !important;
+}
+#FeaturedPost1 .big-post-title h1, #FeaturedPost1 .big-post-title h2,
+#FeaturedPost1 .big-post-title h3, #FeaturedPost1 .big-post-title a,
+.FeaturedPost .big-post-title h1, .FeaturedPost .big-post-title h2,
+.FeaturedPost .big-post-title h3, .FeaturedPost .big-post-title a {
+  color: #f4f7ff !important;
+}
+#FeaturedPost1 .big-post-title .byline, #FeaturedPost1 .big-post-title .post-timestamp,
+#FeaturedPost1 .big-post-title .post-header { color: var(--game-muted) !important; }
+#FeaturedPost1 .big-post-title .post-body, #FeaturedPost1 .big-post-title .post-body *,
+.FeaturedPost .big-post-title .post-body, .FeaturedPost .big-post-title .post-body * {
+  color: #d6dfed !important;
+}
+#FeaturedPost1 .big-post-title .post-body a, .FeaturedPost .big-post-title .post-body a {
+  color: var(--game-accent) !important;
+}
+
+/* Two comfortable cards per desktop row; the image sits above each excerpt. */
+#Blog1 .blog-posts {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 22px;
+}
+#Blog1 .post-outer-container { min-width: 0; margin: 0 !important; }
+#Blog1 .post-outer {
+  display: flex !important;
+  flex-direction: column;
+  height: 100%;
+}
+#Blog1 .snippet-thumbnail { display: block; width: 100% !important; min-height: 190px; flex: 0 0 auto; }
+#Blog1 .snippet-thumbnail-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  aspect-ratio: 16 / 9;
+  background-position: center !important;
+  background-size: cover !important;
+}
+#Blog1 .post-content { width: 100% !important; box-sizing: border-box; padding: 20px; }
+#Blog1 .post-title { font-size: clamp(1.1rem, 1.35vw, 1.45rem); }
+#Blog1 .post-body { line-height: 1.7; }
+#Blog1 .blog-posts > .google-auto-placed,
+#Blog1 .blog-posts > ins.adsbygoogle,
+#Blog1 .blog-posts > .adsbygoogle { grid-column: 1 / -1; width: 100%; max-width: 100%; }
+
+/* A shorter, calmer sidebar; page navigation and the contact form live elsewhere. */
+.sidebar .widget {
+  margin: 0 0 16px;
+  padding: 16px;
+}
+.sidebar .widget h2, .sidebar .widget .title, .sidebar .widget-title {
+  margin: 0 0 12px;
+  color: #f3f6ff;
+}
+.sidebar .widget-content { line-height: 1.65; }
+.sidebar a, #page_list_top a, #footer a { color: var(--game-accent) !important; }
+.sidebar a:hover, #page_list_top a:hover, #footer a:hover { color: #b6fff0 !important; }
+
+/* Keep contact controls readable and page links grouped in the footer. */
+#ContactForm1 { margin: 0 0 24px; }
+#ContactForm1 .widget-content {
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid var(--game-border);
+  border-radius: var(--game-radius);
+  background: linear-gradient(145deg, rgba(23, 35, 58, .98), rgba(17, 26, 46, .98));
+}
+#ContactForm1 input, #ContactForm1 textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 12px 14px;
+}
+#ContactForm1 .contact-form-button-submit {
+  width: auto;
+  min-width: 120px;
+  background: var(--game-accent);
+  color: #07131b;
+  font-weight: 750;
+}
+#footer {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  margin-top: 40px;
+  padding: 28px max(24px, calc((100% - 1280px) / 2));
+  border-top: 1px solid var(--game-border);
+  background: #070b16 !important;
+  color: var(--game-muted) !important;
+}
+#footer .widget { margin: 0; padding: 8px 0; border: 0; background: transparent; box-shadow: none; }
+#footer #PageList2 ul { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0; padding: 0; list-style: none; }
+#footer #PageList2 li { margin: 0; }
+#footer #PageList2 a, #footer #ReportAbuse1 a { display: inline-block; padding: 8px 0; }
+#footer #Attribution1 { border-top: 1px solid var(--game-border); margin-top: 12px; }
+
 /* Keep ad and affiliate gadgets visible and unconstrained; do not reserve empty slots. */
 .widget.AdSense, .widget[id*="AdSense"], .widget.HTML,
 .sidebar .widget-content ins.adsbygoogle,
@@ -109,6 +211,8 @@ ins.adsbygoogle, .adsbygoogle {
 @media (max-width: 767px) {
   body { background: var(--game-bg); }
   #header { background: #0b1020; }
+  #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #Blog1 .post-content { padding: 16px; }
   .post-outer-container, .post-outer, .post,
   .sidebar .widget, .PopularPosts .widget-content,
   .BlogArchive .widget-content, .Label .widget-content {
@@ -118,8 +222,13 @@ ins.adsbygoogle, .adsbygoogle {
   .post-body h2 { font-size: 1.35rem; }
 }
 
+@media (min-width: 768px) and (max-width: 1099px) {
+  #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
 
