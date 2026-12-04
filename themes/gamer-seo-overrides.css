@@ -145,6 +145,14 @@ body.feed-view #Blog1 .post-body { line-height: 1.7; }
 body.feed-view #Blog1 .blog-posts > .google-auto-placed,
 body.feed-view #Blog1 .blog-posts > ins.adsbygoogle,
 body.feed-view #Blog1 .blog-posts > .adsbygoogle { grid-column: 1 / -1; width: 100%; max-width: 100%; }
+/* Blogger's older/newer navigation shares the feed container. Keep it below
+   both cards instead of letting it occupy the empty cell in the final row. */
+body.feed-view #Blog1 .blog-pager,
+body.feed-view #Blog1 .blog-pager-older-link,
+body.feed-view #Blog1 .blog-pager-newer-link,
+body.feed-view #Blog1 .blog-pager-older,
+body.feed-view #Blog1 .blog-pager-newer,
+body.feed-view #Blog1 .blog-pager-home-link { grid-column: 1 / -1; }
 
 /* A shorter, calmer sidebar; page navigation and the contact form live elsewhere. */
 .sidebar .widget {
