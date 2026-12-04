@@ -52,6 +52,8 @@ a:hover, a:focus-visible { color: #b6fff0; }
   box-shadow: 0 16px 40px rgba(0, 0, 0, .2);
 }
 .post-outer-container, .post-outer, .post { overflow: hidden; }
+.post-title, h1.post-title { background: transparent !important; }
+#Blog1 .post-title, #Blog1 h3.post-title { background: transparent !important; color: #f4f7ff !important; }
 .post-title, .post-title a, h1.post-title, h1.post-title a {
   color: #f4f7ff;
   font-weight: 800;
@@ -63,7 +65,7 @@ a:hover, a:focus-visible { color: #b6fff0; }
 .post-author, .post-labels, .post-share-buttons {
   color: var(--game-muted);
 }
-.post-body { color: #d6dfed; line-height: 1.8; overflow-wrap: anywhere; }
+.post-body { color: #d6dfed; line-height: 1.8; overflow-wrap: break-word; }
 .post-body h2, .post-body h3, .post-body h4 {
   color: #f2f6ff;
   line-height: 1.3;
@@ -120,20 +122,20 @@ button, .flat-button, .blog-pager a, .post-button {
 }
 
 /* Two comfortable cards per desktop row; the image sits above each excerpt. */
-#Blog1 .blog-posts {
+body.feed-view #Blog1 .blog-posts {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
   gap: 22px;
 }
-#Blog1 .post-outer-container { min-width: 0; margin: 0 !important; }
-#Blog1 .post-outer {
+body.feed-view #Blog1 .post-outer-container { min-width: 0; margin: 0 !important; }
+body.feed-view #Blog1 .post-outer {
   display: flex !important;
   flex-direction: column;
   height: 100%;
 }
-#Blog1 .snippet-thumbnail { display: block; width: 100% !important; min-height: 190px; flex: 0 0 auto; }
-#Blog1 .snippet-thumbnail-img {
+body.feed-view #Blog1 .snippet-thumbnail { display: block; width: 100% !important; min-height: 190px; flex: 0 0 auto; }
+body.feed-view #Blog1 .snippet-thumbnail-img {
   display: block;
   width: 100%;
   height: 100%;
@@ -142,12 +144,12 @@ button, .flat-button, .blog-pager a, .post-button {
   background-position: center !important;
   background-size: cover !important;
 }
-#Blog1 .post-content { width: 100% !important; box-sizing: border-box; padding: 20px; }
-#Blog1 .post-title { font-size: clamp(1.1rem, 1.35vw, 1.45rem); }
-#Blog1 .post-body { line-height: 1.7; }
-#Blog1 .blog-posts > .google-auto-placed,
-#Blog1 .blog-posts > ins.adsbygoogle,
-#Blog1 .blog-posts > .adsbygoogle { grid-column: 1 / -1; width: 100%; max-width: 100%; }
+body.feed-view #Blog1 .post-content { width: 100% !important; box-sizing: border-box; padding: 20px; }
+body.feed-view #Blog1 .post-title { font-size: clamp(1.1rem, 1.35vw, 1.45rem); }
+body.feed-view #Blog1 .post-body { line-height: 1.7; }
+body.feed-view #Blog1 .blog-posts > .google-auto-placed,
+body.feed-view #Blog1 .blog-posts > ins.adsbygoogle,
+body.feed-view #Blog1 .blog-posts > .adsbygoogle { grid-column: 1 / -1; width: 100%; max-width: 100%; }
 
 /* A shorter, calmer sidebar; page navigation and the contact form live elsewhere. */
 .sidebar .widget {
@@ -211,8 +213,8 @@ ins.adsbygoogle, .adsbygoogle {
 @media (max-width: 767px) {
   body { background: var(--game-bg); }
   #header { background: #0b1020; }
-  #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  #Blog1 .post-content { padding: 16px; }
+  body.feed-view #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  body.feed-view #Blog1 .post-content { padding: 16px; }
   .post-outer-container, .post-outer, .post,
   .sidebar .widget, .PopularPosts .widget-content,
   .BlogArchive .widget-content, .Label .widget-content {
@@ -223,7 +225,7 @@ ins.adsbygoogle, .adsbygoogle {
 }
 
 @media (min-width: 768px) and (max-width: 1099px) {
-  #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); }
+  body.feed-view #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -231,4 +233,14 @@ ins.adsbygoogle, .adsbygoogle {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
+
+/* Static pages remain full-width and keep their native document flow. */
+body:not(.feed-view) #Blog1 .blog-posts { display: block !important; }
+body:not(.feed-view) #Blog1 .post-outer { display: block !important; }
+body:not(.feed-view) #Blog1 .post-content, body:not(.feed-view) #Blog1 .post-content-container, body:not(.feed-view) #Blog1 .post-body-container, body:not(.feed-view) #Blog1 .post-body { width: auto !important; max-width: 100% !important; min-width: 0 !important; }
+body:not(.feed-view) #Blog1 .post-content { padding: clamp(20px, 4vw, 48px) !important; }
+
+/* Replace the legacy coral page title band with the game surface. */
+.post-title-container { background: linear-gradient(145deg, #17233a, #111a2e) !important; border: 1px solid var(--game-border); }
+.post-title-container .post-title, .post-title-container .post-title a { color: #f4f7ff !important; }
 
