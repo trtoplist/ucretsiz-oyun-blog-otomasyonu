@@ -7,7 +7,7 @@ Bu paket, `freesteamkeyalma.blogspot.com` için günde iki kez resmî oyun mağa
 - **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
 - **Epic Games Store:** Resmî Türkiye ücretsiz oyun/promosyon servisi. Yalnızca tam oyun (DLC/demo/bundle değil), aktif ve bitiş tarihi olan, fiyatı gerçekten sıfır görünen oyunlar alınır.
 
-Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Her yazının başında otomatik çeviri olduğu ve bunun oyunda Türkçe dil desteği anlamına gelmediği açıkça belirtilir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir. Çeviri taslakta kontrol edilmelidir.
+Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Tekrarlayan çeviri uyarıları blog yazısına eklenmez; otomatik çeviri kullanıldıysa GitHub Actions çalışma özetinde taslağı yayımlamadan önce kontrol edilmesi gerektiği işaretlenir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir.
 
 Diğer istenen mağazalar (GOG, Prime Gaming, itch.io, Ubisoft Connect, EA app, Humble Bundle, Fanatical, Game Pass ve PlayStation Plus) bu sürümde henüz taranmaz. GitHub çalışma özetinde eksik kaynaklar listelenir. Bu mağazalarda abonelik gerektiren veya süreli oyunları kapsamak için her birinin kendi resmî verisi ve koşul/son tarih kontrolü ayrıca doğrulanmalıdır. Yalnızca resmî mağaza bağlantısı, açık erişim türü ve gerekli tarih/üyelik bilgisi güvenilir biçimde alınabildiğinde etkinleştirin.
 
@@ -27,13 +27,27 @@ Diğer istenen mağazalar (GOG, Prime Gaming, itch.io, Ubisoft Connect, EA app, 
 ## İçerik kalitesi ve SEO davranışı
 
 - Yazı gövdesi oyun adı, mağazanın doğruladığı teklif türü, varsa tür, kampanya bitişi, dil desteği ve kaynak açıklamasını kullanır. Bilinmeyen tür etiketi eklenmez; kaynakta olmayan sistem gereksinimi bölümü yazılmaz.
-- Oyun tanıtım açıklaması tek paragraf halinde mağazadan alınır. Türkçe değilse en çok 500 baytlık bu açıklama MyMemory ile otomatik çevrilir; başarısız veya doğrulanamayan çeviride taslak oluşturulmaz. Otomatik çeviri notu yazıda yalnızca bir kez ve açıklamanın yanında gösterilir; dil desteği ayrıca mağaza verisinden belirtilir.
+- Oyun açıklaması tek paragraf olarak resmî mağazadan alınır. Türkçe değilse en çok 500 baytlık bu açıklama MyMemory ile otomatik çevrilir; başarısız veya doğrulanamayan çeviride taslak oluşturulmaz. Otomatik çeviri uyarısı yazı gövdesinde tekrarlanmaz; editör uyarısı yalnızca Actions özetinde gösterilir. Dil desteği mağaza verisinden ayrıca belirtilir.
 - Otomasyon her çalıştırmada en fazla bir taslak üretir ve hiçbir şeyi yayımlamaz. Taslakları insan incelemesinden geçirin; kısa veya tekrarlı mağaza metni, indeks garantisi vermez.
 - Blogger API Arama Açıklaması alanını doldurmadığı için her taslakta 150 karakterlik arama açıklaması önerisi Actions özetinde sunulur; Blogger düzenleyicisindeki alana elle kopyalanmalıdır. Sitemap ve URL denetimi Search Console'da ayrıca izlenmelidir.
 
 ## SEO ve üretken arama (GEO)
 
 Google, yapay zekâlı arama özellikleri için ayrı bir şema veya özel bir GEO işaretlemesi istemiyor; temel SEO, taranabilirlik ve insanlar için faydalı, doğru içerik geçerli olmaya devam ediyor. Bu otomasyon yazının başına teklifi ve bitiş tarihini doğrudan özetler; ardından doğrulanmış tür, dil desteği ve resmî mağaza kaynağını verir. Kaynakta olmayan SSS, sistem bilgisi veya oyun iddiası eklemez. Bu biçim görünürlük ya da dizine eklenme garantisi vermez. [Google’ın üretken yapay zekâ arama rehberi](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide).
+
+## Blogger tema ve reklam yerleşimi
+
+`themes/gamer-seo-overrides.css` koyu oyun mağazası görünümünü ve mobil okunabilirliği sağlar. `scripts/build_blogger_theme.py`, Blogger'dan indirilen mevcut tema XML'ine yalnızca CSS ekler; tema yapısını, gadget kimliklerini ve HTML/JavaScript gadget içeriklerini değiştirmez. Depoda kişiye özel tema yedeği veya oluşturulmuş tam tema XML'i tutulmaz.
+
+Tema XML'i hazırlamak için Blogger Tema ekranından yeni bir yedek indirin ve betiğe kaynak gösterin:
+
+```powershell
+python scripts/build_blogger_theme.py `
+  --source "C:\Users\<kullanıcı>\Downloads\theme-<blog-id>.xml" `
+  --output "C:\Users\<kullanıcı>\Downloads\freesteamkey-gamer-theme-preview.xml"
+```
+
+Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
 
 ## Ücretsiz çalışma
 
@@ -82,4 +96,5 @@ print("Kaynak notları:", notes)
 ## Lisans
 
 Kod MIT Lisansı ile sunulur. Mağaza adları ve görselleri kendi hak sahiplerine aittir.
+
 

@@ -1,0 +1,125 @@
+/* FreeSteamKeyAlma: dark arcade palette; presentation only. */
+:root {
+  --game-bg: #0b1020;
+  --game-surface: #111a2e;
+  --game-surface-raised: #17233a;
+  --game-border: #293650;
+  --game-text: #e9eef8;
+  --game-muted: #a8b5ca;
+  --game-accent: #57e3c2;
+  --game-accent-2: #8aa8ff;
+  --game-radius: 18px;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  color: var(--game-text);
+  background: radial-gradient(ellipse at 50% -20%, #20345d 0, var(--game-bg) 58%);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+a { color: var(--game-accent); text-decoration-thickness: .08em; text-underline-offset: .18em; }
+a:hover, a:focus-visible { color: #b6fff0; }
+:focus-visible { outline: 3px solid var(--game-accent); outline-offset: 3px; }
+
+#header, .centered-top, .centered-top-container, .page_body, .page_body .centered,
+.post-outer-container, .widget, .blog-posts, .post-outer, .post,
+.post-body, .post-outer-container .post-outer, .sidebar .widget-content,
+.PopularPosts .widget-content, .BlogArchive .widget-content,
+.Label .widget-content, .widget-content {
+  color: var(--game-text);
+}
+
+#header {
+  border-bottom: 1px solid var(--game-border);
+  background: rgba(11, 16, 32, .88);
+  backdrop-filter: blur(14px);
+}
+#header .header-widget h1, #header .header-widget h1 a,
+.header-widget h1, .header-widget h1 a {
+  color: #f5f8ff;
+  letter-spacing: -.035em;
+  font-weight: 800;
+}
+
+.page_body { max-width: 1280px; }
+.post-outer-container, .post-outer, .post,
+.sidebar .widget, .PopularPosts .widget-content,
+.BlogArchive .widget-content, .Label .widget-content {
+  border: 1px solid var(--game-border);
+  border-radius: var(--game-radius);
+  background: linear-gradient(145deg, rgba(23, 35, 58, .98), rgba(17, 26, 46, .98));
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .2);
+}
+.post-outer-container, .post-outer, .post { overflow: hidden; }
+.post-title, .post-title a, h1.post-title, h1.post-title a {
+  color: #f4f7ff;
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+.post-title a:hover { color: var(--game-accent); }
+.post-header, .post-footer, .post-timestamp, .byline,
+.post-author, .post-labels, .post-share-buttons {
+  color: var(--game-muted);
+}
+.post-body { color: #d6dfed; line-height: 1.8; overflow-wrap: anywhere; }
+.post-body h2, .post-body h3, .post-body h4 {
+  color: #f2f6ff;
+  line-height: 1.3;
+  margin-top: 1.8em;
+}
+.post-body h2 { border-left: 3px solid var(--game-accent); padding-left: .75em; }
+.post-body img, .post-body iframe, .post-body video { max-width: 100%; }
+.post-body img { height: auto; border-radius: 14px; }
+.post-body blockquote {
+  border-left: 3px solid var(--game-accent-2);
+  background: rgba(138, 168, 255, .08);
+  color: var(--game-text);
+  border-radius: 0 12px 12px 0;
+}
+.post-body table { display: block; max-width: 100%; overflow-x: auto; }
+
+.widget h2, .widget .title, .widget-title {
+  color: #f3f6ff;
+  font-weight: 750;
+}
+.widget-content, .sidebar .widget-content { color: var(--game-muted); }
+.PopularPosts .item-title a, .Label a, .BlogArchive a { color: var(--game-text); }
+.PopularPosts .item-title a:hover, .Label a:hover, .BlogArchive a:hover { color: var(--game-accent); }
+input, textarea, select, .search-input input {
+  color: var(--game-text);
+  background: var(--game-surface);
+  border: 1px solid var(--game-border);
+  border-radius: 12px;
+}
+button, .flat-button, .blog-pager a, .post-button {
+  border-radius: 999px;
+}
+
+/* Keep ad and affiliate gadgets visible and unconstrained; do not reserve empty slots. */
+.widget.AdSense, .widget[id*="AdSense"], .widget.HTML,
+.sidebar .widget-content ins.adsbygoogle,
+ins.adsbygoogle, .adsbygoogle {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.sidebar .widget.HTML img { max-width: 100%; height: auto; }
+
+@media (max-width: 767px) {
+  body { background: var(--game-bg); }
+  #header { background: #0b1020; }
+  .post-outer-container, .post-outer, .post,
+  .sidebar .widget, .PopularPosts .widget-content,
+  .BlogArchive .widget-content, .Label .widget-content {
+    border-radius: 14px;
+  }
+  .post-body { font-size: 1rem; line-height: 1.75; }
+  .post-body h2 { font-size: 1.35rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+

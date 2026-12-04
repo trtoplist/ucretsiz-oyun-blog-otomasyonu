@@ -373,37 +373,37 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
     access_summary = f"{offer.title}, {offer.store} mağazasında {offer.offer_type.lower()} olarak listeleniyor."
     if offer.end_at:
         access_summary += f" Teklifin bitişi: {end_text}."
-    facts = []
+    facts = [f"<strong>Mağaza:</strong> {html.escape(offer.store)}"]
     if genre:
         facts.append(f"<strong>Tür:</strong> {html.escape(genre)}")
     facts.append(f"<strong>Türkçe dil desteği:</strong> {html.escape(offer.language_support)}")
     parts = [
-        f"<p><strong>Kısa yanıt:</strong> {html.escape(access_summary)}</p>",
+        f"<p><strong>Ücretsiz oyun fırsatı:</strong> {html.escape(access_summary)}</p>",
         f"<p>{' · '.join(facts)}</p>",
         "<h2>Oyun hakkında</h2>",
         f"<p>{html.escape(offer.description)}</p>",
     ]
-    if "MyMemory ile otomatik Türkçe çeviri" in offer.translation_status:
-        parts.append("<p><small>Mağaza açıklaması MyMemory ile otomatik Türkçeye çevrilmiştir. Bu bilgi oyunun Türkçe dil desteğini göstermez.</small></p>")
     parts.extend([
         "<h2>Ücretsiz erişim ve son tarih</h2>",
-        f"<p>{html.escape(end_text)}</p>",
+        f"<p>{html.escape(end_text)} Kampanya koşulları ülkeye ve hesaba göre değişebilir; ücretsiz fiyatı resmî mağaza sayfasında doğrulayın.</p>",
         "<h2>Nasıl alınır?</h2>",
-        f'<ol><li><a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">Resmî {html.escape(offer.store)} oyun sayfasını açın</a>.</li><li>Mağaza hesabınızda oturum açın ve ürünün hesabınız için ücretsiz olduğunu kontrol edin.</li><li>Mağazanın koşullarını onaylayarak ürünü hesabınıza ekleyin.</li></ol>',
+        f'<ol><li><a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">{html.escape(offer.title)} için resmî {html.escape(offer.store)} mağaza sayfasını açın</a>.</li><li>Oturum açtıktan sonra fiyatın ücretsiz olduğunu ve varsa kampanya bitiş saatini kontrol edin.</li><li>Mağaza ekranındaki koşulları inceleyip oyunu hesabınıza ekleyin.</li></ol>',
     ])
     if offer.requirements:
         parts.extend(["<h2>Sistem gereksinimleri</h2>", f"<p>{html.escape(offer.requirements[:2500])}</p>"])
     if offer.thumbnail:
         parts.append(f'<p><img src="{html.escape(offer.thumbnail, quote=True)}" alt="{html.escape(offer.title, quote=True)} oyun görseli" loading="lazy"></p>')
-    parts.append(f'<p>Kaynak: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)}.</p>')
+    parts.append(f'<p>Kaynak ve güncel fiyat: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)}.</p>')
     return "\n".join(parts), labels, "Taslak; kontrol ve onay bekliyor."
 def search_description(offer: Offer, timezone_name: str = "Europe/Istanbul") -> str:
     """Create a concise offer-specific snippet to copy into Blogger's Search Description field."""
+    description = re.sub(r"\s+", " ", offer.description).strip()
+    description = re.split(r"(?<=[.!?])\s+", description, maxsplit=1)[0]
     if offer.end_at:
         end_text = offer.end_at.astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y")
-        raw = f"{offer.title}: {offer.store} üzerinde ücretsiz kampanya {end_text} tarihine kadar. Oyun bilgisi ve resmî mağaza bağlantısı."
+        raw = f"{offer.title}: {offer.store} üzerinde ücretsiz oyun kampanyası {end_text} tarihine kadar. {description}"
     else:
-        raw = f"{offer.title}: {offer.store} üzerinde süresiz ücretsiz oyun. Türkçe tanıtım ve alma rehberi."
+        raw = f"{offer.title}: {offer.store} üzerinde süresiz ücretsiz oyun. {description}"
     value = re.sub(r"\s+", " ", raw).strip()
     return value[:150].rstrip()
 
@@ -502,6 +502,8 @@ def main() -> int:
                 for offer in safe:
                     if offer.title in created_titles:
                         summary.write(f"- Taslak: {offer.title}\n  - Blogger arama açıklaması önerisi: {search_description(offer, config.get('timezone', 'Europe/Istanbul'))}\n")
+                        if offer.translation_status == "MyMemory ile otomatik Türkçe çeviri":
+                            summary.write("  - Editör kontrolü: Açıklama otomatik çevrildi; yayımlamadan önce doğrulayın. Bu not yazı metnine eklenmez.\n")
             else:
                 summary.write("- Yeni uygun oyun yok; taslak oluşturulmadı.")
             summary.write("\n\n- Yalnızca resmî Steam ve Epic Games kaynakları etkin.\n")
@@ -513,4 +515,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
