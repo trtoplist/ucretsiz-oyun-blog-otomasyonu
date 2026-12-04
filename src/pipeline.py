@@ -370,15 +370,16 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
     if genre:
         labels.append(genre)
     labels.extend(["Ücretsiz Oyun", "Süresiz Ücretsiz" if offer.end_at is None else "Süreli Kampanya"])
-    facts = [
-        f"<strong>Teklif:</strong> {html.escape(offer.offer_type)}",
-        f"<strong>Mağaza:</strong> {html.escape(offer.store)}",
-    ]
+    access_summary = f"{offer.title}, {offer.store} mağazasında {offer.offer_type.lower()} olarak listeleniyor."
+    if offer.end_at:
+        access_summary += f" Teklifin bitişi: {end_text}."
+    facts = []
     if genre:
         facts.append(f"<strong>Tür:</strong> {html.escape(genre)}")
     facts.append(f"<strong>Türkçe dil desteği:</strong> {html.escape(offer.language_support)}")
     parts = [
-        f"<p>{' · '.join(facts)} Kampanya tarihi ve ülke koşullarını resmî mağaza sayfasında doğrulayın.</p>",
+        f"<p><strong>Kısa yanıt:</strong> {html.escape(access_summary)}</p>",
+        f"<p>{' · '.join(facts)}</p>",
         "<h2>Oyun hakkında</h2>",
         f"<p>{html.escape(offer.description)}</p>",
     ]
