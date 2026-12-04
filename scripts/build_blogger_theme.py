@@ -89,7 +89,7 @@ def section_placements(text: str) -> dict[str, str]:
 
 def update_layout(text: str) -> str:
     for widget_id, destination, condition in (
-        ("ContactForm1", "page_body", 'data:view.url contains "/p/iletisim.html"'),
+        ("ContactForm1", "page_body", 'data:view.url == "https://freesteamkeyalma.blogspot.com/p/iletisim.html"'),
         ("PageList2", "footer", None),
         ("ReportAbuse1", "footer", None),
     ):
