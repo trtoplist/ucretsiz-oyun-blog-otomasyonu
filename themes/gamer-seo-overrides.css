@@ -43,44 +43,39 @@ a:hover, a:focus-visible { color: #b6fff0; }
 }
 
 .page_body { max-width: 1280px; }
-.post-outer-container, .post-outer, .post,
-.sidebar .widget, .PopularPosts .widget-content,
-.BlogArchive .widget-content, .Label .widget-content {
+#Blog1 .post-outer-container, #Blog1 .post-outer, #Blog1 .post, .sidebar .widget, .BlogArchive .widget-content {
   border: 1px solid var(--game-border);
   border-radius: var(--game-radius);
   background: linear-gradient(145deg, rgba(23, 35, 58, .98), rgba(17, 26, 46, .98));
   box-shadow: 0 16px 40px rgba(0, 0, 0, .2);
 }
-.post-outer-container, .post-outer, .post { overflow: hidden; }
-.post-title, h1.post-title { background: transparent !important; }
-#Blog1 .post-title, #Blog1 h3.post-title { background: transparent !important; color: #f4f7ff !important; }
-.post-title, .post-title a, h1.post-title, h1.post-title a {
+#Blog1 .post-outer-container, #Blog1 .post-outer, #Blog1 .post { overflow: hidden; }
+#Blog1 .post-title, #Blog1 h1.post-title, #Blog1 .post-title a {
   color: #f4f7ff;
   font-weight: 800;
   letter-spacing: -.025em;
   line-height: 1.2;
 }
-.post-title a:hover { color: var(--game-accent); }
-.post-header, .post-footer, .post-timestamp, .byline,
-.post-author, .post-labels, .post-share-buttons {
+#Blog1 .post-title a:hover { color: var(--game-accent); }
+#Blog1 .post-header, #Blog1 .post-footer, #Blog1 .post-timestamp, #Blog1 .byline, #Blog1 .post-author, #Blog1 .post-labels, #Blog1 .post-share-buttons {
   color: var(--game-muted);
 }
-.post-body { color: #d6dfed; line-height: 1.8; overflow-wrap: break-word; }
-.post-body h2, .post-body h3, .post-body h4 {
+#Blog1 .post-body, .FeaturedPost .post-body { color: #d6dfed; line-height: 1.8; overflow-wrap: break-word; }
+#Blog1 .post-body h2, #Blog1 .post-body h3, #Blog1 .post-body h4 {
   color: #f2f6ff;
   line-height: 1.3;
   margin-top: 1.8em;
 }
-.post-body h2 { border-left: 3px solid var(--game-accent); padding-left: .75em; }
-.post-body img, .post-body iframe, .post-body video { max-width: 100%; }
-.post-body img { height: auto; border-radius: 14px; }
-.post-body blockquote {
+#Blog1 .post-body h2 { border-left: 3px solid var(--game-accent); padding-left: .75em; }
+#Blog1 .post-body img, #Blog1 .post-body iframe, #Blog1 .post-body video { max-width: 100%; }
+#Blog1 .post-body img { height: auto; border-radius: 14px; }
+#Blog1 .post-body blockquote {
   border-left: 3px solid var(--game-accent-2);
   background: rgba(138, 168, 255, .08);
   color: var(--game-text);
   border-radius: 0 12px 12px 0;
 }
-.post-body table { display: block; max-width: 100%; overflow-x: auto; }
+#Blog1 .post-body table { display: block; max-width: 100%; overflow-x: auto; }
 
 .widget h2, .widget .title, .widget-title {
   color: #f3f6ff;
@@ -215,13 +210,11 @@ ins.adsbygoogle, .adsbygoogle {
   #header { background: #0b1020; }
   body.feed-view #Blog1 .blog-posts { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   body.feed-view #Blog1 .post-content { padding: 16px; }
-  .post-outer-container, .post-outer, .post,
-  .sidebar .widget, .PopularPosts .widget-content,
-  .BlogArchive .widget-content, .Label .widget-content {
+  #Blog1 .post-outer-container, #Blog1 .post-outer, #Blog1 .post, .sidebar .widget, .BlogArchive .widget-content {
     border-radius: 14px;
   }
-  .post-body { font-size: 1rem; line-height: 1.75; }
-  .post-body h2 { font-size: 1.35rem; }
+  #Blog1 .post-body { font-size: 1rem; line-height: 1.75; }
+  #Blog1 .post-body h2 { font-size: 1.35rem; }
 }
 
 @media (min-width: 768px) and (max-width: 1099px) {
@@ -243,4 +236,75 @@ body:not(.feed-view) #Blog1 .post-content { padding: clamp(20px, 4vw, 48px) !imp
 /* Replace the legacy coral page title band with the game surface. */
 .post-title-container { background: linear-gradient(145deg, #17233a, #111a2e) !important; border: 1px solid var(--game-border); }
 .post-title-container .post-title, .post-title-container .post-title a { color: #f4f7ff !important; }
+
+
+/* Keep Popular Posts compact and independent from the main post card rules. */
+#PopularPosts1 { width: 100%; max-width: 100%; min-width: 0; }
+#PopularPosts1 .widget-content { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; }
+#PopularPosts1 ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+#PopularPosts1 li { width: 100%; max-width: 100%; min-width: 0; margin: 0; padding: 14px; box-sizing: border-box; overflow: hidden; border: 1px solid var(--game-border); border-radius: 14px; background: var(--game-surface); }
+#PopularPosts1 .item-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 34%); gap: 12px; align-items: start; width: 100%; max-width: 100%; min-width: 0; }
+#PopularPosts1 .item-title, #PopularPosts1 .item-title a { display: block; max-width: 100%; min-width: 0; margin: 0; font-family: inherit !important; font-size: 1rem !important; font-style: normal !important; font-weight: 700 !important; line-height: 1.4 !important; overflow-wrap: anywhere; }
+#PopularPosts1 .item-thumbnail { grid-column: 2; grid-row: 1 / span 2; float: none !important; width: 100%; max-width: 100%; min-width: 0; margin: 0; }
+#PopularPosts1 .item-thumbnail img { display: block; width: 100% !important; max-width: 100%; height: auto !important; aspect-ratio: 16 / 9; object-fit: cover; }
+#PopularPosts1 .item-snippet { grid-column: 1 / -1; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+#PopularPosts1 .post-outer, #PopularPosts1 .post-outer-container, #PopularPosts1 .post { display: block !important; width: auto !important; max-width: 100%; min-width: 0; height: auto !important; overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
+/* Let long label names wrap inside the sidebar without clipping the first item. */
+.sidebar .Label .widget-content { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; }
+.sidebar .Label .cloud-label-widget-content { display: flex !important; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; width: 100%; max-width: 100%; min-width: 0; overflow: visible; }
+.sidebar .Label .cloud-label-widget-content .label-size { display: inline-flex; max-width: 100%; min-width: 0; margin: 0 !important; }
+.sidebar .Label .widget-content ul { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
+.sidebar .Label .widget-content li { max-width: 100%; min-width: 0; margin: 0; }
+.sidebar .Label .widget-content a { display: inline-block; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: normal; }
+
+@media (max-width: 767px) {
+  #PopularPosts1 .item-content { grid-template-columns: minmax(0, 1fr) minmax(90px, 30%); }
+}
+@media (max-width: 480px) {
+  #PopularPosts1 .item-content { grid-template-columns: minmax(0, 1fr); }
+  #PopularPosts1 .item-thumbnail { grid-column: 1; grid-row: auto; max-width: 220px; }
+  #PopularPosts1 .item-snippet { grid-column: 1; }
+}
+
+/* Contempo renders Popular Posts with the same .post markup as the feed.
+   Give that gadget its own compact, vertical card layout. */
+#PopularPosts1 [role="feed"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; min-width: 0; }
+#PopularPosts1 article.post, #PopularPosts1 .post-outer-container, #PopularPosts1 .post-outer {
+  display: flex !important; flex-direction: column; width: 100% !important; min-width: 0; height: auto !important;
+  margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--game-border); border-radius: 14px;
+  background: var(--game-surface); box-shadow: none;
+}
+#PopularPosts1 .snippet-thumbnail { order: -1; display: block; width: 100% !important; min-width: 0; min-height: 0; margin: 0; }
+#PopularPosts1 .snippet-thumbnail-img { display: block; width: 100%; min-height: 0; aspect-ratio: 16 / 9; background-position: center !important; background-size: cover !important; }
+#PopularPosts1 .post-content.container { order: 1; display: block; width: 100% !important; max-width: none; min-width: 0; box-sizing: border-box; padding: 14px; }
+#PopularPosts1 .post-title-container { display: block; width: auto; min-width: 0; margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: transparent !important; }
+#PopularPosts1 .post-title-container .post-title, #PopularPosts1 .post-title-container .post-title a {
+  display: block; width: auto; max-width: 100%; min-width: 0; margin: 0; padding: 0; color: #f4f7ff !important;
+  font-family: inherit !important; font-size: 1.05rem !important; font-style: normal !important; font-weight: 750 !important;
+  line-height: 1.4 !important; letter-spacing: 0; overflow-wrap: anywhere;
+}
+#PopularPosts1 .post-body { max-width: 100%; min-width: 0; color: var(--game-muted); font-family: inherit; font-size: .92rem; font-weight: 400; line-height: 1.6; overflow-wrap: anywhere; }
+#PopularPosts1 .post-footer, #PopularPosts1 .post-header { max-width: 100%; min-width: 0; }
+#Blog1 .blog-posts > #PopularPosts1 { grid-column: 1 / -1; min-width: 0; }
+
+/* Keep feed thumbnails first and titles/excerpts sized to the card width. */
+body.feed-view #Blog1 .post-outer > .snippet-thumbnail { order: -1; }
+body.feed-view #Blog1 .post-outer > .post-content { order: 1; min-width: 0; }
+body.feed-view #Blog1 .post-title, body.feed-view #Blog1 .post-title a {
+  font-family: inherit !important; font-size: clamp(1.08rem, 1.3vw, 1.4rem) !important;
+  font-style: normal !important; overflow-wrap: anywhere;
+}
+body.feed-view #Blog1 .post-body { font-family: inherit !important; font-size: .98rem; overflow-wrap: anywhere; }
+body.feed-view #Blog1 .post-footer { min-width: 0; overflow-wrap: anywhere; }
+
+/* Reset label-cloud indentation so long names start inside the widget. */
+#Label1 .widget-content, #Label1 .cloud-label-widget-content {
+  box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; margin: 0; padding: 0; overflow: hidden;
+}
+#Label1 .cloud-label-widget-content .label-size { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 767px) {
+  #PopularPosts1 [role="feed"] { grid-template-columns: minmax(0, 1fr); }
+}
 
