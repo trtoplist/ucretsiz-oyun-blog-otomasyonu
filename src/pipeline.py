@@ -316,7 +316,7 @@ def genre_label(offer: Offer) -> str:
                (r"\b(korku|horror)\b", "Korku"), (r"\b(hayatta kalma|survival)\b", "Hayatta Kalma"),
                (r"\b(aksiyon|action)\b", "Aksiyon")]
     text = f"{offer.title} {offer.description}".lower()
-    return next((label for pattern, label in guesses if re.search(pattern, text)), "Türü Belirtilmemiş")
+    return next((label for pattern, label in guesses if re.search(pattern, text)), "")
 
 
 def translation_input(text: str, max_bytes: int = 500) -> str:
@@ -365,33 +365,42 @@ def translate_description(text: str, used_today: int) -> tuple[str | None, int, 
 def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str]:
     tz = ZoneInfo(timezone_name)
     end_text = offer.end_at.astimezone(tz).strftime("%d.%m.%Y %H:%M (Türkiye saati)") if offer.end_at else "Bitiş tarihi yok; mağaza oyunu süresiz ücretsiz listeliyor."
-    seo_summary = search_description(offer, timezone_name)
-    labels = [offer.store, genre_label(offer), "Ücretsiz Oyun", "Süresiz Ücretsiz" if offer.end_at is None else "Süreli Kampanya"]
+    genre = genre_label(offer)
+    labels = [offer.store]
+    if genre:
+        labels.append(genre)
+    labels.extend(["Ücretsiz Oyun", "Süresiz Ücretsiz" if offer.end_at is None else "Süreli Kampanya"])
+    facts = [
+        f"<strong>Teklif:</strong> {html.escape(offer.offer_type)}",
+        f"<strong>Mağaza:</strong> {html.escape(offer.store)}",
+    ]
+    if genre:
+        facts.append(f"<strong>Tür:</strong> {html.escape(genre)}")
+    facts.append(f"<strong>Türkçe dil desteği:</strong> {html.escape(offer.language_support)}")
     parts = [
-        f"<p><strong>⚠️ {html.escape(offer.offer_type)}. Tanıtım: {html.escape(offer.translation_status or 'Türkçe mağaza metni')}. Bu çeviri, oyunun Türkçe dil desteği olduğu anlamına gelmez. {html.escape(offer.language_support)} Bölge ve hesap koşulları değişebilir.</strong></p>",
-        f"<p><strong>Kısa özet:</strong> {html.escape(seo_summary)}</p>",
-        f"<p><strong>Mağaza:</strong> {html.escape(offer.store)} · <strong>Tür:</strong> {html.escape(genre_label(offer))}</p>",
+        f"<p>{' · '.join(facts)} Kampanya tarihi ve ülke koşullarını resmî mağaza sayfasında doğrulayın.</p>",
         "<h2>Oyun hakkında</h2>",
         f"<p>{html.escape(offer.description)}</p>",
+    ]
+    if "MyMemory ile otomatik Türkçe çeviri" in offer.translation_status:
+        parts.append("<p><small>Mağaza açıklaması MyMemory ile otomatik Türkçeye çevrilmiştir. Bu bilgi oyunun Türkçe dil desteğini göstermez.</small></p>")
+    parts.extend([
         "<h2>Ücretsiz erişim ve son tarih</h2>",
         f"<p>{html.escape(end_text)}</p>",
-        "<p>Ücretsiz oyun kataloğu veya kampanyalar ülke, hesap, platform ve mağaza koşullarına göre değişebilir. İşlemden önce resmî ürün sayfasında fiyatın ücretsiz olduğunu doğrulayın.</p>",
         "<h2>Nasıl alınır?</h2>",
-        f'<ol><li><a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">Resmî {html.escape(offer.store)} oyun sayfasını açın</a>.</li><li>Hesabınızda oturum açın; ülke ve cihaz koşullarını kontrol edin.</li><li>Mağazada ücretsiz fiyatı görünüyorsa oyunu hesabınıza ekleyin.</li></ol>',
-        "<h2>Sistem gereksinimleri</h2>",
-        f"<p>{html.escape(offer.requirements[:2500])}</p>" if offer.requirements else "<p>Resmî kaynakta doğrulanmış sistem gereksinimi bilgisi bulunmuyor.</p>",
-    ]
+        f'<ol><li><a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">Resmî {html.escape(offer.store)} oyun sayfasını açın</a>.</li><li>Mağaza hesabınızda oturum açın ve ürünün hesabınız için ücretsiz olduğunu kontrol edin.</li><li>Mağazanın koşullarını onaylayarak ürünü hesabınıza ekleyin.</li></ol>',
+    ])
+    if offer.requirements:
+        parts.extend(["<h2>Sistem gereksinimleri</h2>", f"<p>{html.escape(offer.requirements[:2500])}</p>"])
     if offer.thumbnail:
         parts.append(f'<p><img src="{html.escape(offer.thumbnail, quote=True)}" alt="{html.escape(offer.title, quote=True)} oyun görseli" loading="lazy"></p>')
-    parts.append(f'<p>Kaynak: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)} Tanıtım metni kısa bir otomatik çeviridir; taslakta gözden geçirilmelidir.</p>')
+    parts.append(f'<p>Kaynak: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)}.</p>')
     return "\n".join(parts), labels, "Taslak; kontrol ve onay bekliyor."
-
-
 def search_description(offer: Offer, timezone_name: str = "Europe/Istanbul") -> str:
-    """Generate Blogger's suggested search snippet; the official API cannot set this editor field."""
+    """Create a concise offer-specific snippet to copy into Blogger's Search Description field."""
     if offer.end_at:
         end_text = offer.end_at.astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y")
-        raw = f"{offer.title}: {offer.store} üzerinde ücretsiz kampanya {end_text} tarihine kadar. Türkçe tanıtım ve alma rehberi."
+        raw = f"{offer.title}: {offer.store} üzerinde ücretsiz kampanya {end_text} tarihine kadar. Oyun bilgisi ve resmî mağaza bağlantısı."
     else:
         raw = f"{offer.title}: {offer.store} üzerinde süresiz ücretsiz oyun. Türkçe tanıtım ve alma rehberi."
     value = re.sub(r"\s+", " ", raw).strip()
