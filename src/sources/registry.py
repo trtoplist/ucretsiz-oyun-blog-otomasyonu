@@ -32,6 +32,9 @@ class Source:
     image_hosts: frozenset[str]   # allowed hosts for Offer.thumbnail
     fetch: FetchFn
     order: int = 100              # lower = checked earlier
+    # Optional live health check, used only by dry runs: returns human-readable lines
+    # that tell "no offers right now" apart from "the store's response format changed".
+    diagnose: Callable[[], list[str]] | None = None
 
 
 SOURCES: dict[str, Source] = {}

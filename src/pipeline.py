@@ -269,6 +269,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Kaynak notu: {problem}")
         if problems:
             lines.append("- Kaynak notları: " + "; ".join(problems))
+        for key in dict.fromkeys(str(k) for k in config.get("enabled_sources", DEFAULT_SOURCES)):
+            source = SOURCES.get(key)
+            if source and source.diagnose:
+                try:
+                    info = source.diagnose()
+                except Exception as exc:  # noqa: BLE001 - diagnostics must never fail the dry run
+                    info = [f"{source.store} tanılama: beklenmeyen hata {type(exc).__name__}"]
+                for line in info:
+                    print(line)
+                    lines.append(f"- {line}")
         write_summary(lines)
         return 0
 
