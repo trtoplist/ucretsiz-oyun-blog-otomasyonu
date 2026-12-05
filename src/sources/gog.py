@@ -173,15 +173,45 @@ def diagnose() -> list[str]:
             out.append(f"GOG tanılama: ürün servisine erişilemedi ({type(exc).__name__})")
     else:
         out.append("GOG tanılama: örnek ürünün kimliği beklenen biçimde değil")
-    try:
-        filtered = common.get_json(GOG_CATALOG_URL, params={**base_params, "limit": 48, "price": "between:0,0", "discounted": "eq:true"})
-        items = filtered.get("products") if isinstance(filtered, dict) else None
-        items = items if isinstance(items, list) else []
-        giveaways = sum(1 for item in items if isinstance(item, dict) and is_giveaway(item))
-        out.append(f"GOG tanılama: filtreli sorgu {len(items)} ürün döndürdü; {giveaways} tanesi hediye ölçütünü karşılıyor"
-                   + (" (şu an aktif GOG hediyesi yok)" if not items else ""))
-    except (requests.RequestException, ValueError) as exc:
-        out.append(f"GOG tanılama: filtreli sorgu başarısız ({type(exc).__name__})")
+    def query(extra: dict[str, Any]) -> tuple[list[dict[str, Any]] | None, str]:
+        try:
+            data = common.get_json(GOG_CATALOG_URL, params={**base_params, "limit": 48, **extra})
+        except (requests.RequestException, ValueError) as exc:
+            return None, type(exc).__name__
+        items = data.get("products") if isinstance(data, dict) else None
+        return ([item for item in items if isinstance(item, dict)] if isinstance(items, list) else []), ""
+
+    combined, error = query({"price": "between:0,0", "discounted": "eq:true"})
+    if combined is None:
+        out.append(f"GOG tanılama: filtreli sorgu başarısız ({error})")
+        return out
+    giveaways = sum(1 for item in combined if is_giveaway(item))
+    out.append(f"GOG tanılama: filtreli sorgu {len(combined)} ürün döndürdü; {giveaways} tanesi hediye ölçütünü karşılıyor")
+    # Prove each server-side filter works on its own, so "0 giveaways" can be trusted.
+    discounted, _ = query({"discounted": "eq:true"})
+    free, _ = query({"price": "between:0,0"})
+
+    def amounts(item: dict[str, Any]) -> tuple[Decimal | None, Decimal | None]:
+        price = item.get("price") or {}
+        return _amount(price.get("finalMoney")), _amount(price.get("baseMoney"))
+
+    discounted = discounted or []
+    free = free or []
+    discounted_ok = bool(discounted) and all(f is not None and b is not None and f < b for f, b in map(amounts, discounted))
+    free_ok = bool(free) and all(f is not None and f == 0 for f, _ in map(amounts, free))
+    out.append("GOG tanılama: 'indirimli' filtresi "
+               + (f"çalışıyor ({len(discounted)} ürün)" if discounted_ok
+                  else f"DOĞRULANAMADI ({len(discounted)} ürün; GOG'da normalde her zaman indirimli ürün vardır)"))
+    out.append("GOG tanılama: 'fiyat 0' filtresi "
+               + (f"çalışıyor ({len(free)} ürün, süresiz ücretsiz olanlar dahil)" if free_ok
+                  else f"DOĞRULANAMADI ({len(free)} ürün)"))
+    local_giveaways = sum(1 for item in discounted if is_giveaway(item))
+    if not combined and local_giveaways:
+        out.append(f"GOG tanılama: UYARI: birleşik filtre boş döndü ama indirimli listede {local_giveaways} hediye var; filtre ifadesi hediyeyi kaçırıyor")
+    elif not combined and discounted_ok and free_ok:
+        out.append("GOG tanılama: iki filtre de çalışıyor ve birleşimleri boş: şu an aktif GOG hediyesi yok")
+    elif not combined:
+        out.append("GOG tanılama: filtreler doğrulanamadığı için 'hediye yok' sonucuna güvenilmemeli")
     return out
 
 
