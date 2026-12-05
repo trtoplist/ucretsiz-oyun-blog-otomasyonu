@@ -20,6 +20,13 @@ from .registry import Source, register
 
 GOG_CATALOG_URL = "https://catalog.gog.com/v1/catalog"
 GOG_DETAILS_URL = "https://api.gog.com/products/{product_id}"
+# Public examples of this API use locales such as en-US; tr-TR is not among them and is the
+# suspected reason a live dry run got no products (unverified: the sandbox cannot reach GOG).
+# diagnose() probes the variants, so the next dry run shows what GOG actually accepts.
+# Prices stay Turkey-specific via countryCode/currencyCode; the English description is
+# translated to Turkish by the pipeline.
+CATALOG_BASE = {"order": "desc:trending", "productType": "in:game",
+                "countryCode": "TR", "locale": "en-US", "currencyCode": "TRY"}
 GOG_URL_HOSTS = frozenset({"www.gog.com"})
 GOG_IMAGE_HOSTS = frozenset({"gog-statics.com"})  # matches images.gog-statics.com etc.
 MAX_CANDIDATES = 20
@@ -72,9 +79,7 @@ def _language_support(details: dict[str, Any]) -> str:
 def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
     try:
         payload = common.get_json(GOG_CATALOG_URL, params={
-            "limit": 48, "order": "desc:trending", "productType": "in:game",
-            "price": "between:0,0", "discounted": "eq:true",
-            "countryCode": "TR", "locale": "tr-TR", "currencyCode": "TRY",
+            **CATALOG_BASE, "limit": 48, "price": "between:0,0", "discounted": "eq:true",
         })
     except (requests.RequestException, ValueError) as exc:
         problems.append(f"GOG: {type(exc).__name__}")
@@ -94,7 +99,7 @@ def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
             continue
         try:
             details = common.get_json(GOG_DETAILS_URL.format(product_id=product_id),
-                                      params={"expand": "description", "locale": "tr-TR"})
+                                      params={"expand": "description", "locale": "en-US"})
         except (requests.RequestException, ValueError) as exc:
             problems.append(f"GOG ürün {product_id}: {type(exc).__name__}")
             continue
@@ -115,18 +120,41 @@ def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
     return found
 
 
+def _probe(params: dict[str, Any]) -> tuple[str, list[Any] | None]:
+    """One catalog request -> (short description of what came back, products list if non-empty)."""
+    try:
+        payload = common.get_json(GOG_CATALOG_URL, params=params)
+    except requests.HTTPError as exc:
+        return f"HTTP {getattr(exc.response, 'status_code', '?')}", None
+    except (requests.RequestException, ValueError) as exc:
+        return f"erişilemedi ({type(exc).__name__})", None
+    if not isinstance(payload, dict):
+        return f"yanıt türü {type(payload).__name__}", None
+    keys = ",".join(sorted(str(k) for k in payload)[:8])
+    products = payload.get("products")
+    count = len(products) if isinstance(products, list) else None
+    return (f"yanıt anahtarları=[{keys}] products={'yok' if count is None else count}",
+            products if count else None)
+
+
 def diagnose() -> list[str]:
     """Dry-run health check: does the live GOG API still look like what the parser expects?"""
-    base_params = {"limit": 5, "order": "desc:trending", "productType": "in:game",
-                   "countryCode": "TR", "locale": "tr-TR", "currencyCode": "TRY"}
+    base_params = {**CATALOG_BASE, "limit": 5}
     out: list[str] = []
-    try:
-        payload = common.get_json(GOG_CATALOG_URL, params=base_params)
-    except (requests.RequestException, ValueError) as exc:
-        return [f"GOG tanılama: katalog erişilemedi ({type(exc).__name__})"]
-    products = payload.get("products") if isinstance(payload, dict) else None
-    if not isinstance(products, list) or not products or not isinstance(products[0], dict):
-        return ["GOG tanılama: katalog yanıtında 'products' listesi yok ya da boş; API biçimi değişmiş olabilir"]
+    status, products = _probe(base_params)
+    if products is None or not isinstance(products[0], dict):
+        out.append(f"GOG tanılama: katalog yanıtında 'products' listesi yok ya da boş; API biçimi değişmiş olabilir ({status})")
+        if status.startswith("erişilemedi"):
+            return out
+        variants = {
+            "eski ayar locale=tr-TR": {**base_params, "locale": "tr-TR"},
+            "locale=en-US, US/USD": {**base_params, "countryCode": "US", "currencyCode": "USD"},
+            "productType olmadan": {k: v for k, v in base_params.items() if k != "productType"},
+            "sade (yalnızca limit ve order)": {"limit": 5, "order": "desc:trending"},
+        }
+        for label, params in variants.items():
+            out.append(f"GOG tanılama:   deneme [{label}] -> {_probe(params)[0]}")
+        return out
     sample = products[0]
     price = sample.get("price") or {}
     price_ok = _amount(price.get("finalMoney")) is not None and _amount(price.get("baseMoney")) is not None
@@ -137,7 +165,7 @@ def diagnose() -> list[str]:
     if product_id.isascii() and product_id.isdigit():
         try:
             details = common.get_json(GOG_DETAILS_URL.format(product_id=product_id),
-                                      params={"expand": "description", "locale": "tr-TR"})
+                                      params={"expand": "description", "locale": "en-US"})
             description = details.get("description") if isinstance(details, dict) else None
             has_text = isinstance(description, dict) and bool(clean_store_description(description.get("lead") or description.get("full")))
             out.append("GOG tanılama: ürün açıklaması " + ("okunabiliyor" if has_text else "OKUNAMIYOR (description.lead/full bekleniyordu)"))
