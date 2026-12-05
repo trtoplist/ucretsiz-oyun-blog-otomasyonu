@@ -269,32 +269,54 @@ class RegistryAndEndToEndTests(unittest.TestCase):
 
 
 class GogDiagnoseTests(unittest.TestCase):
+    FREE_FOREVER = {"finalMoney": {"amount": "0.00"}, "baseMoney": {"amount": "0.00"}}
+    ON_SALE = {"finalMoney": {"amount": "9.99"}, "baseMoney": {"amount": "19.99"}}
+
     def run_diag(self, responder):
         with mock.patch.object(common, "get_json", side_effect=responder):
             return "\n".join(gog.diagnose())
 
-    def good(self, url, params=None):
-        if "catalog.gog.com" in url:
-            if params and params.get("discounted"):
-                return {"products": [gog_product()]}
-            return {"products": [gog_product(id="5", price={"finalMoney": {"amount": "9.99"}, "baseMoney": {"amount": "19.99"}})]}
-        return GogTests.DETAILS
+    def api(self, giveaways=1, discounted_filter_works=True, free_filter_works=True, combined_empty=False):
+        """Fake GOG catalog that honours (or ignores) each server-side filter."""
+        def responder(url, params=None):
+            if "catalog.gog.com" not in url:
+                return GogTests.DETAILS
+            params = params or {}
+            disc, free = bool(params.get("discounted")), bool(params.get("price"))
+            if disc and free:
+                return {"products": [] if combined_empty else [gog_product() for _ in range(giveaways)]}
+            if disc:
+                items = [gog_product(id="7", price=self.ON_SALE)] + [gog_product() for _ in range(giveaways if combined_empty else 0)]
+                return {"products": items if discounted_filter_works else []}
+            if free:
+                return {"products": [gog_product(id="8", price={"finalMoney": {"amount": "0.00"}, "baseMoney": {"amount": "0.00"}})]
+                        if free_filter_works else []}
+            return {"products": [gog_product(id="5", price=self.ON_SALE)]}
+        return responder
 
     def test_healthy_api_reports_everything_readable(self):
-        text = self.run_diag(self.good)
+        text = self.run_diag(self.api())
         self.assertIn("fiyat alanları okunabiliyor", text)
         self.assertIn("ürün bağlantısı üretilebiliyor", text)
         self.assertIn("ürün açıklaması okunabiliyor", text)
         self.assertIn("1 tanesi hediye ölçütünü karşılıyor", text)
+        self.assertIn("'indirimli' filtresi çalışıyor", text)
+        self.assertIn("'fiyat 0' filtresi çalışıyor", text)
 
-    def test_no_giveaway_is_distinguished_from_broken_api(self):
-        def none_free(url, params=None):
-            if params and params.get("discounted"):
-                return {"products": []}
-            return self.good(url, params)
-        text = self.run_diag(none_free)
-        self.assertIn("şu an aktif GOG hediyesi yok", text)
-        self.assertIn("okunabiliyor", text)
+    def test_zero_giveaways_is_trusted_only_when_both_filters_verified(self):
+        text = self.run_diag(self.api(combined_empty=True, giveaways=0))
+        self.assertIn("iki filtre de çalışıyor ve birleşimleri boş: şu an aktif GOG hediyesi yok", text)
+        broken = self.run_diag(self.api(combined_empty=True, giveaways=0, free_filter_works=False))
+        self.assertIn("'fiyat 0' filtresi DOĞRULANAMADI", broken)
+        self.assertIn("'hediye yok' sonucuna güvenilmemeli", broken)
+        self.assertNotIn("şu an aktif GOG hediyesi yok", broken)
+        broken = self.run_diag(self.api(combined_empty=True, giveaways=0, discounted_filter_works=False))
+        self.assertIn("'indirimli' filtresi DOĞRULANAMADI", broken)
+
+    def test_combined_filter_missing_a_real_giveaway_is_flagged(self):
+        text = self.run_diag(self.api(combined_empty=True, giveaways=1))
+        self.assertIn("UYARI: birleşik filtre boş döndü ama indirimli listede 1 hediye var", text)
+        self.assertNotIn("şu an aktif GOG hediyesi yok", text)
 
     def test_changed_schema_is_flagged(self):
         text = self.run_diag(lambda url, params=None: {"items": []})
@@ -310,6 +332,16 @@ class GogDiagnoseTests(unittest.TestCase):
         def boom(url, params=None):
             raise requests.ConnectionError()
         self.assertIn("erişilemedi", self.run_diag(boom))
+
+    def test_filtered_query_failure_is_reported(self):
+        import requests
+        base = self.api()
+
+        def responder(url, params=None):
+            if params and params.get("price") and params.get("discounted"):
+                raise requests.Timeout()
+            return base(url, params)
+        self.assertIn("filtreli sorgu başarısız (Timeout)", self.run_diag(responder))
 
 
 class DryRunDiagnoseTests(unittest.TestCase):
