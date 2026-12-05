@@ -1,0 +1,122 @@
+"""GOG: giveaways, i.e. full games discounted 100% in the public store catalog.
+
+Uses catalog.gog.com (the JSON API the GOG website itself uses; no key needed) for the
+candidate list and api.gog.com for the description. The catalog carries no giveaway end
+time, so offers are time-limited with an unknown end. Permanently free items (base price
+0) are ignored: a giveaway needs a real original price and a final price of exactly 0.
+"""
+from __future__ import annotations
+
+import re
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from urllib.parse import urlparse
+
+import requests
+
+from .. import common
+from ..common import Offer, clean_store_description, is_https_url
+from .registry import Source, register
+
+GOG_CATALOG_URL = "https://catalog.gog.com/v1/catalog"
+GOG_DETAILS_URL = "https://api.gog.com/products/{product_id}"
+GOG_URL_HOSTS = frozenset({"www.gog.com"})
+GOG_IMAGE_HOSTS = frozenset({"gog-statics.com"})  # matches images.gog-statics.com etc.
+MAX_CANDIDATES = 20
+SLUG_RE = re.compile(r"^[a-z0-9_]+$")
+
+
+def _amount(money: Any) -> Decimal | None:
+    value = (money or {}).get("amount") if isinstance(money, dict) else None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, TypeError):
+        return None
+
+
+def is_giveaway(product: dict[str, Any]) -> bool:
+    price = product.get("price") or {}
+    final, base = _amount(price.get("finalMoney")), _amount(price.get("baseMoney"))
+    return final is not None and base is not None and final == 0 and base > 0
+
+
+def product_url(product: dict[str, Any]) -> str:
+    """Canonical https://www.gog.com/<lang>/game/<slug> URL, or '' if it cannot be trusted."""
+    link = str(product.get("storeLink") or "")
+    if is_https_url(link, GOG_URL_HOSTS):
+        path = urlparse(link).path
+        if re.fullmatch(r"(/[a-z]{2})?/game/[a-z0-9_]+/?", path):
+            return f"https://www.gog.com{path}"
+    slug = str(product.get("slug") or "")
+    return f"https://www.gog.com/en/game/{slug}" if SLUG_RE.match(slug) else ""
+
+
+def _genre_names(product: dict[str, Any]) -> list[str]:
+    names: list[str] = []
+    for genre in product.get("genres") or []:
+        name = genre.get("name") if isinstance(genre, dict) else genre
+        if isinstance(name, str) and name.strip():
+            names.append(name.strip())
+    return names[:3]
+
+
+def _language_support(details: dict[str, Any]) -> str:
+    languages = details.get("languages")
+    if isinstance(languages, dict) and languages:
+        if "tr" in languages:
+            return "GOG mağaza verisinde Türkçe dil desteği listeleniyor. Ayrıntıları ürün sayfasında kontrol edin."
+        return "GOG mağaza verisinde Türkçe dil desteği listelenmiyor."
+    return "Mağaza kaynağında doğrulanmadı."
+
+
+def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
+    try:
+        payload = common.get_json(GOG_CATALOG_URL, params={
+            "limit": 48, "order": "desc:trending", "productType": "in:game",
+            "price": "between:0,0", "discounted": "eq:true",
+            "countryCode": "TR", "locale": "tr-TR", "currencyCode": "TRY",
+        })
+    except (requests.RequestException, ValueError) as exc:
+        problems.append(f"GOG: {type(exc).__name__}")
+        return []
+    products = (payload or {}).get("products") if isinstance(payload, dict) else None
+    found: list[Offer] = []
+    for product in (products if isinstance(products, list) else [])[:MAX_CANDIDATES]:
+        if not isinstance(product, dict) or not is_giveaway(product):
+            continue
+        product_id = str(product.get("id") or "")
+        if not (product_id.isascii() and product_id.isdigit()):
+            continue
+        oid = f"gog:{product_id}"
+        title = str(product.get("title") or "").strip()
+        url = product_url(product)
+        if oid in seen or not title or not url or common.EXCLUDED_RE.search(title):
+            continue
+        try:
+            details = common.get_json(GOG_DETAILS_URL.format(product_id=product_id),
+                                      params={"expand": "description", "locale": "tr-TR"})
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"GOG ürün {product_id}: {type(exc).__name__}")
+            continue
+        details = details if isinstance(details, dict) else {}
+        description_obj = details.get("description") if isinstance(details.get("description"), dict) else {}
+        description = clean_store_description(description_obj.get("lead") or description_obj.get("full"))
+        if not description:
+            continue
+        image = str(product.get("coverHorizontal") or product.get("coverVertical") or "")
+        if not is_https_url(image, GOG_IMAGE_HOSTS):
+            image = ""
+        found.append(Offer(
+            oid, title, description, "GOG", url, image, _genre_names(product), "",
+            "Süreli ücretsiz kampanya (GOG hediyesi)", None,
+            "GOG resmî mağaza kataloğu · %100 indirim (GOG hesabı gerekir)",
+            language_support=_language_support(details), is_timed=True,
+        ))
+    return found
+
+
+def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
+    return source_gog(seen, problems)
+
+
+register(Source("gog", "GOG", GOG_URL_HOSTS, GOG_IMAGE_HOSTS, fetch, order=20))

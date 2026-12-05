@@ -1,0 +1,139 @@
+"""Steam: permanently free-to-play games from the official Turkey store catalog."""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta, timezone
+from html.parser import HTMLParser
+from typing import Any
+
+import requests
+
+from .. import common
+from ..common import Offer, clean_html, clean_store_description, is_https_url
+from .registry import Source, register
+
+STEAM_SEARCH_URL = "https://store.steampowered.com/search/"
+STEAM_DETAILS_URL = "https://store.steampowered.com/api/appdetails"
+STEAM_URL_HOSTS = frozenset({"store.steampowered.com"})
+STEAM_IMAGE_HOSTS = frozenset({"shared.akamai.steamstatic.com", "cdn.akamai.steamstatic.com", "steamcdn-a.akamaihd.net"})
+
+
+class SteamResultParser(HTMLParser):
+    """Extract app IDs from Steam's official search result rows."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ids: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "a":
+            return
+        values = dict(attrs)
+        if "search_result_row" not in (values.get("class") or ""):
+            return
+        raw = values.get("data-ds-appid") or ""
+        for app_id in raw.split(","):
+            # isascii(): str.isdigit() also accepts non-ASCII digits such as "²".
+            if app_id.isascii() and app_id.isdigit() and app_id not in self.ids:
+                self.ids.append(app_id)
+
+
+def steam_app_details(app_id: str) -> dict[str, Any] | None:
+    payload = common.get_json(STEAM_DETAILS_URL, params={"appids": app_id, "cc": "tr", "l": "turkish"})
+    result = (payload or {}).get(app_id) or {}
+    if not result.get("success") or not isinstance(result.get("data"), dict):
+        return None
+    return result["data"]
+
+
+def steam_release_day(value: Any) -> date | None:
+    """Steam localizes release dates; accept English and Turkish month names."""
+    text = str(value or "").strip().replace(",", "")
+    for fmt in ("%d %b %Y", "%b %d %Y", "%d %B %Y", "%B %d %Y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            pass
+    months = {
+        "oca": "Jan", "şub": "Feb", "sub": "Feb", "mar": "Mar", "nis": "Apr", "may": "May",
+        "haz": "Jun", "tem": "Jul", "ağu": "Aug", "agu": "Aug", "eyl": "Sep", "eki": "Oct",
+        "kas": "Nov", "ara": "Dec",
+    }
+    parts = text.split()
+    if len(parts) == 3:
+        month = months.get(parts[1].lower().rstrip("."))
+        if month:
+            try:
+                return datetime.strptime(f"{parts[0]} {month} {parts[2]}", "%d %b %Y").date()
+            except ValueError:
+                return None
+    return None
+
+
+def steam_language_support(data: dict[str, Any]) -> str:
+    supported_languages = clean_html(data.get("supported_languages") or "")
+    if re.search(r"\bTurkish\b", supported_languages, re.IGNORECASE):
+        return "Steam mağaza verisinde Türkçe dil desteği listeleniyor. Ayrıntıları ürün sayfasında kontrol edin."
+    return "Steam mağaza verisinde Türkçe dil desteği listelenmiyor."
+
+
+def steam_genres(data: dict[str, Any]) -> list[str]:
+    return [str(g.get("description", "")).strip() for g in data.get("genres", []) if g.get("description")]
+
+
+def steam_image(data: dict[str, Any]) -> str:
+    image = str(data.get("header_image") or "")
+    return image if is_https_url(image, STEAM_IMAGE_HOSTS) else ""
+
+
+def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120) -> list[Offer]:
+    try:
+        page = common.get_text(STEAM_SEARCH_URL, params={"category1": "998", "sort_by": "Released_DESC", "cc": "tr", "l": "turkish"})
+    except requests.RequestException as exc:
+        problems.append(f"Steam: {type(exc).__name__}")
+        return []
+    parser = SteamResultParser()
+    parser.feed(page)
+    cutoff = datetime.now(timezone.utc).date() - timedelta(days=days_new)
+    found: list[Offer] = []
+    # Newest releases only: prevents an initial run from drafting the entire historic F2P catalog.
+    for app_id in parser.ids[:60]:
+        oid = f"steam:{app_id}"
+        if oid in seen:
+            continue
+        try:
+            data = steam_app_details(app_id)
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"Steam app {app_id}: {type(exc).__name__}")
+            continue
+        if not data or data.get("type") != "game" or data.get("is_free") is not True:
+            continue
+        release = data.get("release_date") or {}
+        release_text = str(release.get("date") or "").strip()
+        release_day = steam_release_day(release_text)
+        if not release_day:
+            continue
+        if release_day < cutoff:
+            # The Steam page is sorted newest first; older games need not be queried.
+            break
+        genres = steam_genres(data)
+        if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
+            continue
+        title = str(data.get("name") or "").strip()
+        description = clean_store_description(data.get("short_description"))
+        if not title or not description or common.EXCLUDED_RE.search(title):
+            continue
+        requirements_obj = data.get("pc_requirements") or {}
+        requirements = clean_html(requirements_obj.get("minimum") or "")
+        found.append(Offer(oid, title, description, "Steam", f"https://store.steampowered.com/app/{app_id}/",
+                           steam_image(data), genres[:3], requirements, "Süresiz ücretsiz (oynaması ücretsiz)", None,
+                           f"Steam Türkiye resmî mağaza kataloğu · çıkış: {release_text}",
+                           language_support=steam_language_support(data)))
+    return found
+
+
+def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
+    return source_steam(seen, problems, int(config.get("steam_recent_release_days", 120)))
+
+
+register(Source("steam", "Steam", STEAM_URL_HOSTS, STEAM_IMAGE_HOSTS, fetch, order=40))
