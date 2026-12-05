@@ -6,16 +6,17 @@ Bu paket, `freesteamkeyalma.blogspot.com` için günde iki kez resmî oyun mağa
 
 - **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
 - **Epic Games Store:** Resmî Türkiye ücretsiz oyun/promosyon servisi. Yalnızca tam oyun (DLC/demo/bundle değil), aktif ve bitiş tarihi olan, fiyatı gerçekten sıfır görünen oyunlar alınır.
+- **GOG (`gog`):** GOG sitesinin kullandığı herkese açık katalog (`catalog.gog.com`) ve ürün servisi (`api.gog.com`). Yalnızca gerçek orijinal fiyatı olup nihai fiyatı tam 0 olan (%100 indirimli) tam oyunlar alınır; zaten süresiz ücretsiz olan ürünler alınmaz. Katalog bitiş saati vermez; yazı “bitiş tarihi mağaza verisinde yok, ürün sayfasında kontrol edin” der ve Actions özetinde editör uyarısı çıkar. Bu API resmî olarak belgelenmiş bir sözleşme değildir; GOG değiştirirse kaynak not düşüp taslak üretmeden durur.
 
 Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Tekrarlayan çeviri uyarıları blog yazısına eklenmez; otomatik çeviri kullanıldıysa GitHub Actions çalışma özetinde taslağı yayımlamadan önce kontrol edilmesi gerektiği işaretlenir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir.
 
-Diğer istenen mağazalar (GOG, Prime Gaming, itch.io, Ubisoft Connect, EA app, Humble Bundle, Fanatical, Game Pass ve PlayStation Plus) bu sürümde henüz taranmaz. GitHub çalışma özetinde eksik kaynaklar listelenir. Bu mağazalarda abonelik gerektiren veya süreli oyunları kapsamak için her birinin kendi resmî verisi ve koşul/son tarih kontrolü ayrıca doğrulanmalıdır. Yalnızca resmî mağaza bağlantısı, açık erişim türü ve gerekli tarih/üyelik bilgisi güvenilir biçimde alınabildiğinde etkinleştirin.
+Diğer istenen mağazalar (Prime Gaming, itch.io, Ubisoft Connect, EA app, Humble Bundle, Fanatical, Game Pass ve PlayStation Plus) bu sürümde taranmaz; GitHub çalışma özetinde eksik kaynaklar listelenir. Bunlar için kararlı, herkese açık ve resmî bir ücretsiz-teklif verisi doğrulanamadı ya da teklif üyelik/abonelik gerektiriyor. Aşağıdaki “Yeni mağaza ekleme” bölümündeki kurallar sağlanabildiğinde eklenebilirler.
 
 ## İçerik ve güvenlik davranışı
 
 - Kaynak olarak GamerPower, çekiliş/anahtar siteleri veya mağaza dışı kampanya bağlantıları kullanılmaz.
 - Tam oyun olmayan DLC, paket, demo, beta, içerik ödülü ve çekiliş ifadeleri reddedilir.
-- Süreli Epic teklifi bitiş tarihini Türkiye saatinde yazar; bitmek üzere olan fırsat taslak yapılmaz. Süresiz Steam F2P oyunu açıkça “Süresiz ücretsiz (oynaması ücretsiz)” diye tanımlar.
+- Süreli Epic teklifi bitiş tarihini Türkiye saatinde yazar; bitmek üzere olan fırsat taslak yapılmaz. Bitiş tarihini vermeyen mağazada (GOG) yazı süreli kampanyayı açıkça belirtir, asla “süresiz” demez ve editörün yayımlamadan önce mağazada doğrulaması istenir. Süresiz Steam F2P oyunu açıkça “Süresiz ücretsiz (oynaması ücretsiz)” diye tanımlar.
 - Üyelik şartı kaynaktan doğrulanamıyorsa üyelik gerektiren teklif otomatik yazılmaz. Bu nedenle Game Pass/Prime/PS Plus içeriği mevcut sürümde dâhil değildir.
 - Mağaza görseli yalnızca resmî mağaza görsel hostundan alınır. Görsel yoksa görsel bölümü atlanır.
 - Taslaklarda Türkçe tanıtım, mağaza bağlantısı, nasıl alınır, bilinen sistem gereksinimleri ve otomatik etiketler (mağaza, tür, ücretsiz oyun, kampanya türü) yer alır. Başlık ve kalıcı bağlantı başlığa göre hazırlanır. Mağaza görsellerine alt metin eklenir.
@@ -48,6 +49,23 @@ python scripts/build_blogger_theme.py `
 ```
 
 Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri, içerikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
+
+## Kuru çalıştırma (dry run) ve testler
+
+> Not: Actions'taki `dry_run` düğmesi ve çalıştırma öncesi otomatik testler, `workflow-oneri/daily-check.yml` dosyası `.github/workflows/` altına uygulandıktan sonra devreye girer. Yerelde komutlar şimdiden çalışır.
+
+Yeni bir kaynağı canlıya almadan denemek için Actions → `Ücretsiz oyunları kontrol et` → `Run workflow` ekranında **dry_run** seçeneğini işaretleyin. Bu çalıştırma Blogger'a yazmaz, çeviri servisini kullanmaz, `seen.json` dosyasını değiştirmez; bulunan teklifleri ve kaynak notlarını çalışma özetinde listeler. Yerelde: `python -m src.pipeline --dry-run`.
+
+Her çalıştırmadan önce ağ gerektirmeyen birim testleri koşar (`python -m unittest discover -s tests -t .`). Testler mağaza yanıtlarının örnek verilerini kullanır; canlı uç noktaların değişmediğini kanıtlamaz, bunun için dry run kullanın.
+
+## Yeni mağaza ekleme
+
+1. `src/sources/<ad>.py` oluşturun, `fetch(seen, problems, config) -> list[Offer]` yazın ve dosyanın sonunda `register(Source(...))` çağırın (`src/sources/registry.py` başındaki kurallara bakın: yalnızca mağazanın kendi verisi, doğrulanmış sıfır fiyat, DLC/demo/paket yok, hata durumunda `problems`'e not düşüp boş liste döndürme).
+2. Modülü `src/sources/__init__.py` içinde içe aktarın.
+3. Ad değerini `config.json` içindeki `enabled_sources` listesine ekleyin.
+4. `tests/test_sources.py` içine örnek yanıtlarla test ekleyin; kuru çalıştırmayla canlı davranışı doğrulayın.
+
+`config.json` içindeki `publishing_enabled` yalnızca taslak üretimini açar/kapatır; gönderiler her zaman taslak olarak oluşturulur ve `draft_only` `true` değilse uygulama çalışmaz.
 
 ## Ücretsiz çalışma
 
@@ -88,6 +106,7 @@ print("Kaynak notları:", notes)
 
 ## Sorun giderme
 
+- Bir oyunun çevirisi üst üste 3 kez doğrulanamazsa `seen.json` içine `skipped` olarak yazılır ve bir daha denenmez; böylece sıradaki oyunları engellemez. Kalıcı atlanan oyun için taslağı elle oluşturabilirsiniz.
 - “Yeni uygun oyun yok”: şu an etkin mağazalarda yeni, Türkçe metinli ve güvenlik filtrelerinden geçen teklif bulunmamış olabilir. Bu beklenen durumdur; filtreleri gevşetip doğrulanmamış teklif üretmeyin.
 - Blogger `401/403`: Secret adlarını ve Google iznini kontrol edin. Belirteci yeniden üretmeniz gerekirse yerelde tekrar oluşturun; sohbete göndermeyin.
 - `data/seen.json` kaydedilemiyor: GitHub Actions iş akışına `contents: write` izni verin veya `Settings → Actions → General → Workflow permissions` bölümündeki repo yazma iznini etkinleştirin.

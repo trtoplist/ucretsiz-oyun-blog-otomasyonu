@@ -2,7 +2,11 @@
   "blog_url": "https://freesteamkeyalma.blogspot.com/",
   "publishing_enabled": true,
   "timezone": "Europe/Istanbul",
-  "enabled_sources": ["steam", "epic"],
+  "enabled_sources": [
+    "epic",
+    "gog",
+    "steam"
+  ],
   "requested_stores": [
     "Steam",
     "Epic Games",
@@ -21,4 +25,3 @@
   "campaign_safety_hours": 2,
   "draft_only": true
 }
-
