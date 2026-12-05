@@ -115,8 +115,50 @@ def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
     return found
 
 
+def diagnose() -> list[str]:
+    """Dry-run health check: does the live GOG API still look like what the parser expects?"""
+    base_params = {"limit": 5, "order": "desc:trending", "productType": "in:game",
+                   "countryCode": "TR", "locale": "tr-TR", "currencyCode": "TRY"}
+    out: list[str] = []
+    try:
+        payload = common.get_json(GOG_CATALOG_URL, params=base_params)
+    except (requests.RequestException, ValueError) as exc:
+        return [f"GOG tanılama: katalog erişilemedi ({type(exc).__name__})"]
+    products = payload.get("products") if isinstance(payload, dict) else None
+    if not isinstance(products, list) or not products or not isinstance(products[0], dict):
+        return ["GOG tanılama: katalog yanıtında 'products' listesi yok ya da boş; API biçimi değişmiş olabilir"]
+    sample = products[0]
+    price = sample.get("price") or {}
+    price_ok = _amount(price.get("finalMoney")) is not None and _amount(price.get("baseMoney")) is not None
+    out.append(f"GOG tanılama: katalog yanıt veriyor ({len(products)} örnek ürün); fiyat alanları "
+               + ("okunabiliyor" if price_ok else "OKUNAMIYOR (finalMoney/baseMoney bekleniyordu)"))
+    out.append("GOG tanılama: ürün bağlantısı " + ("üretilebiliyor" if product_url(sample) else "ÜRETİLEMİYOR (storeLink/slug)"))
+    product_id = str(sample.get("id") or "")
+    if product_id.isascii() and product_id.isdigit():
+        try:
+            details = common.get_json(GOG_DETAILS_URL.format(product_id=product_id),
+                                      params={"expand": "description", "locale": "tr-TR"})
+            description = details.get("description") if isinstance(details, dict) else None
+            has_text = isinstance(description, dict) and bool(clean_store_description(description.get("lead") or description.get("full")))
+            out.append("GOG tanılama: ürün açıklaması " + ("okunabiliyor" if has_text else "OKUNAMIYOR (description.lead/full bekleniyordu)"))
+        except (requests.RequestException, ValueError) as exc:
+            out.append(f"GOG tanılama: ürün servisine erişilemedi ({type(exc).__name__})")
+    else:
+        out.append("GOG tanılama: örnek ürünün kimliği beklenen biçimde değil")
+    try:
+        filtered = common.get_json(GOG_CATALOG_URL, params={**base_params, "limit": 48, "price": "between:0,0", "discounted": "eq:true"})
+        items = filtered.get("products") if isinstance(filtered, dict) else None
+        items = items if isinstance(items, list) else []
+        giveaways = sum(1 for item in items if isinstance(item, dict) and is_giveaway(item))
+        out.append(f"GOG tanılama: filtreli sorgu {len(items)} ürün döndürdü; {giveaways} tanesi hediye ölçütünü karşılıyor"
+                   + (" (şu an aktif GOG hediyesi yok)" if not items else ""))
+    except (requests.RequestException, ValueError) as exc:
+        out.append(f"GOG tanılama: filtreli sorgu başarısız ({type(exc).__name__})")
+    return out
+
+
 def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
     return source_gog(seen, problems)
 
 
-register(Source("gog", "GOG", GOG_URL_HOSTS, GOG_IMAGE_HOSTS, fetch, order=20))
+register(Source("gog", "GOG", GOG_URL_HOSTS, GOG_IMAGE_HOSTS, fetch, order=20, diagnose=diagnose))

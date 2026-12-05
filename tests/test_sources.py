@@ -265,3 +265,65 @@ class RegistryAndEndToEndTests(unittest.TestCase):
         self.assertIn("GOG hesabı gerekir", html)
         self.assertIn("Süreli Kampanya", labels)
         self.assertNotIn("süresiz ücretsiz listeliyor", html)
+
+
+class GogDiagnoseTests(unittest.TestCase):
+    def run_diag(self, responder):
+        with mock.patch.object(common, "get_json", side_effect=responder):
+            return "\n".join(gog.diagnose())
+
+    def good(self, url, params=None):
+        if "catalog.gog.com" in url:
+            if params and params.get("discounted"):
+                return {"products": [gog_product()]}
+            return {"products": [gog_product(id="5", price={"finalMoney": {"amount": "9.99"}, "baseMoney": {"amount": "19.99"}})]}
+        return GogTests.DETAILS
+
+    def test_healthy_api_reports_everything_readable(self):
+        text = self.run_diag(self.good)
+        self.assertIn("fiyat alanları okunabiliyor", text)
+        self.assertIn("ürün bağlantısı üretilebiliyor", text)
+        self.assertIn("ürün açıklaması okunabiliyor", text)
+        self.assertIn("1 tanesi hediye ölçütünü karşılıyor", text)
+
+    def test_no_giveaway_is_distinguished_from_broken_api(self):
+        def none_free(url, params=None):
+            if params and params.get("discounted"):
+                return {"products": []}
+            return self.good(url, params)
+        text = self.run_diag(none_free)
+        self.assertIn("şu an aktif GOG hediyesi yok", text)
+        self.assertIn("okunabiliyor", text)
+
+    def test_changed_schema_is_flagged(self):
+        text = self.run_diag(lambda url, params=None: {"items": []})
+        self.assertIn("API biçimi değişmiş olabilir", text)
+        renamed = self.run_diag(lambda url, params=None: {"products": [{"id": "5", "title": "X", "price": {"final": "$1"}}]}
+                                if "catalog.gog.com" in url else {})
+        self.assertIn("fiyat alanları OKUNAMIYOR", renamed)
+        self.assertIn("ürün açıklaması OKUNAMIYOR", renamed)
+
+    def test_network_failures_are_reported_not_raised(self):
+        import requests
+
+        def boom(url, params=None):
+            raise requests.ConnectionError()
+        self.assertIn("erişilemedi", self.run_diag(boom))
+
+
+class DryRunDiagnoseTests(unittest.TestCase):
+    def test_dry_run_prints_diagnostics_and_survives_diagnose_crash(self):
+        import json, tempfile
+        from pathlib import Path
+        from src import pipeline
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text(json.dumps({"draft_only": True, "enabled_sources": ["gog"]}), encoding="utf-8")
+            lines = []
+            crashing = mock.Mock(order=20, store="GOG", key="gog", fetch=lambda s, p, c: [], diagnose=mock.Mock(side_effect=RuntimeError("x")))
+            with mock.patch.object(pipeline, "CONFIG_PATH", cfg), mock.patch.object(pipeline, "SEEN_PATH", Path(tmp) / "seen.json"), \
+                    mock.patch.object(pipeline, "SOURCES", {"gog": crashing}), \
+                    mock.patch.object(pipeline, "write_summary", side_effect=lines.extend), \
+                    mock.patch.dict("os.environ", {"DRY_RUN": "0"}):
+                self.assertEqual(pipeline.main(["--dry-run"]), 0)
+        self.assertTrue(any("tanılama: beklenmeyen hata RuntimeError" in l for l in lines))
