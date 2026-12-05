@@ -5,6 +5,11 @@ on:
     # GitHub Actions schedule uses UTC and may be delayed by platform load.
     - cron: "0 6,18 * * *"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Kuru çalıştırma: Blogger'a yazmaz, çeviri yapmaz, seen.json'u değiştirmez; yalnızca bulunan teklifleri listeler"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,16 +22,25 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
     steps:
       - name: Kaynak kodunu al
-        uses: actions/checkout@v4
+        # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          # The token is not left in .git/config while the pipeline (and its secrets) run.
+          persist-credentials: false
       - name: Python ortamını hazırla
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
-      - name: Bağımlılıkları kur
-        run: pip install -r requirements.txt
+          cache-dependency-path: requirements.lock
+      - name: Bağımlılıkları kur (hash doğrulamalı)
+        run: pip install --require-hashes -r requirements.lock
+      - name: Testleri çalıştır
+        run: python -m unittest discover -s tests -t .
       - name: Blogger taslaklarını oluştur
         env:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
@@ -35,24 +49,44 @@ jobs:
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
         run: python -m src.pipeline
       - name: Tekrarları önleme kaydını sakla
-        if: success()
+        # always(): drafts created before a later failure must still be recorded to avoid duplicates.
+        if: ${{ always() && env.DRY_RUN != '1' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/seen.json
           if git diff --cached --quiet; then
             echo "Yeni teklif kaydı yok."
-          else
-            git commit -m "Update processed offer IDs"
-            git push
+            exit 0
           fi
+          git commit -m "Update processed offer IDs"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$AUTH"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          for attempt in 1 2 3; do
+            # Rebase first: someone may have pushed since checkout, which made the old plain push fail.
+            if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 5))
+          done
+          echo "seen.json GitHub'a gönderilemedi" >&2
+          exit 1
       - name: Çalıştırma özeti
         if: always()
         run: |
           {
             echo "## Ücretsiz oyun kontrolü"
             echo "- Durum: ${{ job.status }}"
-            echo "- Kaynak özeti ve oluşturulan taslaklar üstte listelenir. Blogger > Taslaklar bölümünden inceleyin."
-            echo "- Yalnızca Blogger taslağı oluşturulur; hiçbir içerik kendiliğinden yayımlanmaz."
+            if [ "$DRY_RUN" = "1" ]; then
+              echo "- Kuru çalıştırma: Blogger'a hiçbir şey yazılmadı, seen.json değişmedi."
+            else
+              echo "- Kaynak özeti ve oluşturulan taslaklar üstte listelenir. Blogger > Taslaklar bölümünden inceleyin."
+              echo "- Yalnızca Blogger taslağı oluşturulur; hiçbir içerik kendiliğinden yayımlanmaz."
+            fi
             echo "- E-posta bildirimi başarıyla tamamlanan her çalıştırma için garanti edilmez; GitHub bildirim ayarları ayrıca yapılandırılmalıdır."
           } >> "$GITHUB_STEP_SUMMARY"
