@@ -70,7 +70,9 @@ class MainTests(unittest.TestCase):
         self.config_path.write_text(json.dumps(self.config), encoding="utf-8")
         patches = [mock.patch.object(pipeline, "SEEN_PATH", self.seen_path),
                    mock.patch.object(pipeline, "CONFIG_PATH", self.config_path),
-                   mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "123"}, clear=False)]
+                   # CI sets DRY_RUN=1 for dry-run runs and GITHUB_STEP_SUMMARY always: isolate both.
+                   mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "123", "DRY_RUN": "0"}, clear=False),
+                   mock.patch.object(pipeline, "write_summary")]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -136,6 +138,16 @@ class MainTests(unittest.TestCase):
                 mock.patch.object(pipeline, "blogger_service") as bs, \
                 mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": ""}):
             self.assertEqual(pipeline.main(["--dry-run"]), 0)
+        tr.assert_not_called()
+        bs.assert_not_called()
+        self.assertFalse(self.seen_path.exists())
+
+    def test_dry_run_env_variable_enables_dry_run(self):
+        with mock.patch.object(pipeline, "fetch_offers", return_value=([offer("gog:1")], [])), \
+                mock.patch.object(pipeline, "translate_description") as tr, \
+                mock.patch.object(pipeline, "blogger_service") as bs, \
+                mock.patch.dict("os.environ", {"DRY_RUN": "1", "BLOGGER_BLOG_ID": ""}):
+            self.assertEqual(pipeline.main([]), 0)
         tr.assert_not_called()
         bs.assert_not_called()
         self.assertFalse(self.seen_path.exists())
