@@ -531,9 +531,15 @@
       "title": "重返校园2：首富上学",
       "created_at": "2026-12-05T07:18:46.978132+00:00",
       "url": "https://store.steampowered.com/app/4676660/"
+    },
+    "steam:3911720": {
+      "title": "100 Cats Lost in Russia Find & Color",
+      "created_at": "2026-12-05T17:26:44.616045+00:00",
+      "url": "https://store.steampowered.com/app/3911720/"
     }
   },
   "translation_usage": {
     "2026-12-05": 0
-  }
+  },
+  "translation_failures": {}
 }
