@@ -1,6 +1,6 @@
 """Offline tests: fixtures stand in for store responses (no network).
 
-NOTE: GOG and Steam promo fixtures follow the documented/observed response shapes;
+NOTE: GOG fixtures follow the documented/observed response shapes;
 they prove the parsing and filtering logic, not that the live endpoints are unchanged.
 Verify live behaviour with the "dry_run" workflow input before relying on a source.
 """
@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from src import common
-from src.sources import epic, gog, steam, steam_promo
+from src.sources import epic, gog, steam
 
 
 def iso(delta_hours):
@@ -96,36 +96,6 @@ class SteamTests(unittest.TestCase):
         self.assertIn("Türkçe dil desteği listeleniyor", offers[0].language_support)
 
 
-class SteamPromoTests(unittest.TestCase):
-    def details(self, **price):
-        data = {"type": "game", "is_free": False, "name": "Paid Now Free", "short_description": "Great game.",
-                "price_overview": {"initial": 5999, "final": 0, "discount_percent": 100},
-                "genres": [{"description": "Action"}], "header_image": "https://cdn.akamai.steamstatic.com/h.jpg"}
-        data["price_overview"].update(price)
-        return data
-
-    def run_promo(self, data, seen=None):
-        with mock.patch.object(common, "get_text", return_value='<a class="search_result_row" data-ds-appid="333"></a>'), \
-                mock.patch.object(steam_promo, "steam_app_details", return_value=data):
-            return steam_promo.source_steam_promo(seen or {}, [])
-
-    def test_free_to_keep_found_as_timed_unknown_end(self):
-        offers = self.run_promo(self.details())
-        self.assertEqual(len(offers), 1)
-        self.assertTrue(offers[0].is_timed and offers[0].end_at is None)
-        self.assertEqual(offers[0].id, "steam-promo:333")
-
-    def test_partial_discount_or_zero_initial_or_f2p_rejected(self):
-        self.assertEqual(self.run_promo(self.details(final=100, discount_percent=98)), [])
-        self.assertEqual(self.run_promo(self.details(initial=0)), [])
-        d = self.details()
-        d["is_free"] = True
-        self.assertEqual(self.run_promo(d), [])
-
-    def test_seen_skipped(self):
-        self.assertEqual(self.run_promo(self.details(), seen={"steam-promo:333": {}}), [])
-
-
 def gog_product(**over):
     p = {"id": "1207", "title": "Gift Game", "slug": "gift_game",
          "storeLink": "https://www.gog.com/en/game/gift_game?utm=1",
@@ -200,3 +170,98 @@ class HelperTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GogRobustnessTests(unittest.TestCase):
+    """Malformed or surprising API responses must never raise or produce a draft."""
+
+    def run_with(self, catalog, details=None):
+        def fake(url, params=None):
+            return catalog if "catalog.gog.com" in url else (details if details is not None else GogTests.DETAILS)
+        with mock.patch.object(common, "get_json", side_effect=fake):
+            problems = []
+            return gog.source_gog({}, problems), problems
+
+    def test_garbage_catalog_shapes(self):
+        for catalog in (None, [], "text", {}, {"products": None}, {"products": "x"}, {"products": [None, 5, "a", []]}):
+            offers, problems = self.run_with(catalog)
+            self.assertEqual(offers, [], catalog)
+
+    def test_garbage_details_shapes(self):
+        for details in (None, [], "x", {"description": "plain string"}, {"description": None}):
+            offers, _ = self.run_with({"products": [gog_product()]}, details if details is not None else [])
+            self.assertEqual(offers, [], details)
+
+    def test_money_with_odd_values(self):
+        for price in ({"finalMoney": {"amount": None}, "baseMoney": {"amount": "10"}},
+                      {"finalMoney": {"amount": "abc"}, "baseMoney": {"amount": "10"}},
+                      {"finalMoney": "0.00", "baseMoney": "10"},
+                      {"finalMoney": {"amount": "-1"}, "baseMoney": {"amount": "10"}}):
+            offers, _ = self.run_with({"products": [gog_product(price=price)]})
+            self.assertEqual(offers, [], price)
+
+    def test_details_failure_for_one_product_does_not_hide_others(self):
+        import requests
+
+        def fake(url, params=None):
+            if "catalog.gog.com" in url:
+                return {"products": [gog_product(id="1", slug="a_game", storeLink="", title="A"),
+                                     gog_product(id="2", slug="b_game", storeLink="", title="B")]}
+            if url.endswith("/1"):
+                raise requests.Timeout()
+            return GogTests.DETAILS
+        with mock.patch.object(common, "get_json", side_effect=fake):
+            problems = []
+            offers = gog.source_gog({}, problems)
+        self.assertEqual([o.id for o in offers], ["gog:2"])
+        self.assertEqual(len(problems), 1)
+
+    def test_candidate_cap(self):
+        products = [gog_product(id=str(i), slug=f"g_{i}", storeLink="", title=f"G{i}") for i in range(1, 60)]
+        offers, _ = self.run_with({"products": products})
+        self.assertEqual(len(offers), gog.MAX_CANDIDATES)
+
+    def test_requests_use_turkey_catalog_and_discount_filters(self):
+        seen_calls = []
+
+        def fake(url, params=None):
+            seen_calls.append((url, params))
+            return {"products": []}
+        with mock.patch.object(common, "get_json", side_effect=fake):
+            gog.source_gog({}, [])
+        url, params = seen_calls[0]
+        self.assertEqual(url, "https://catalog.gog.com/v1/catalog")
+        self.assertEqual((params["price"], params["discounted"], params["productType"]),
+                         ("between:0,0", "eq:true", "in:game"))
+        self.assertEqual(params["countryCode"], "TR")
+
+
+class RegistryAndEndToEndTests(unittest.TestCase):
+    def test_registry_contents_and_hosts(self):
+        from src import sources
+        self.assertEqual(sorted(sources.SOURCES), ["epic", "gog", "steam"])
+        self.assertEqual(sources.supported_stores(), {"Epic Games", "GOG", "Steam"})
+        urls, images = sources.store_hosts("GOG")
+        self.assertEqual(urls, frozenset({"www.gog.com"}))
+        self.assertTrue(common.is_https_url("https://images.gog-statics.com/a.png", images))
+        self.assertFalse(common.is_https_url("https://gog-statics.com.evil.io/a.png", images))
+
+    def test_duplicate_registration_rejected(self):
+        from src import sources
+        with self.assertRaises(ValueError):
+            sources.register(sources.SOURCES["gog"])
+
+    def test_gog_end_to_end_through_fetch_offers_and_build_content(self):
+        from src import pipeline
+
+        def fake(url, params=None):
+            return {"products": [gog_product()]} if "catalog.gog.com" in url else GogTests.DETAILS
+        with mock.patch.object(common, "get_json", side_effect=fake):
+            offers, problems = pipeline.fetch_offers({"enabled_sources": ["gog"], "requested_stores": ["GOG", "itch.io"]}, {})
+        self.assertEqual([o.id for o in offers], ["gog:1207"])
+        self.assertTrue(any("itch.io" in p for p in problems) and not any("GOG" in p for p in problems))
+        html, labels, _ = pipeline.build_content(offers[0], "Europe/Istanbul")
+        self.assertIn("https://www.gog.com/en/game/gift_game", html)
+        self.assertIn("GOG hesabı gerekir", html)
+        self.assertIn("Süreli Kampanya", labels)
+        self.assertNotIn("süresiz ücretsiz listeliyor", html)

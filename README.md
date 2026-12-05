@@ -7,8 +7,6 @@ Bu paket, `freesteamkeyalma.blogspot.com` için günde iki kez resmî oyun mağa
 - **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
 - **Epic Games Store:** Resmî Türkiye ücretsiz oyun/promosyon servisi. Yalnızca tam oyun (DLC/demo/bundle değil), aktif ve bitiş tarihi olan, fiyatı gerçekten sıfır görünen oyunlar alınır.
 - **GOG (`gog`):** GOG sitesinin kullandığı herkese açık katalog (`catalog.gog.com`) ve ürün servisi (`api.gog.com`). Yalnızca gerçek orijinal fiyatı olup nihai fiyatı tam 0 olan (%100 indirimli) tam oyunlar alınır; zaten süresiz ücretsiz olan ürünler alınmaz. Katalog bitiş saati vermez; yazı “bitiş tarihi mağaza verisinde yok, ürün sayfasında kontrol edin” der ve Actions özetinde editör uyarısı çıkar. Bu API resmî olarak belgelenmiş bir sözleşme değildir; GOG değiştirirse kaynak not düşüp taslak üretmeden durur.
-- **Steam Ücretsiz Edin / Free to Keep (`steam_promo`):** Steam arama sayfası adayları bulur, her aday Steam `appdetails` verisiyle yeniden doğrulanır (nihai fiyat 0, indirim %100, orijinal fiyat > 0, tür “game”, oynaması ücretsiz değil). Steam bitiş tarihini vermediği için GOG ile aynı uyarı uygulanır. Tekilleştirme oyun bazındadır (`steam-promo:<appid>`).
-- **Steam F2P (`steam`):** Önceki sürümdeki süresiz “oynaması ücretsiz” oyun kaynağı.
 
 Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Tekrarlayan çeviri uyarıları blog yazısına eklenmez; otomatik çeviri kullanıldıysa GitHub Actions çalışma özetinde taslağı yayımlamadan önce kontrol edilmesi gerektiği işaretlenir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir.
 
@@ -18,7 +16,7 @@ Diğer istenen mağazalar (Prime Gaming, itch.io, Ubisoft Connect, EA app, Humbl
 
 - Kaynak olarak GamerPower, çekiliş/anahtar siteleri veya mağaza dışı kampanya bağlantıları kullanılmaz.
 - Tam oyun olmayan DLC, paket, demo, beta, içerik ödülü ve çekiliş ifadeleri reddedilir.
-- Süreli Epic teklifi bitiş tarihini Türkiye saatinde yazar; bitmek üzere olan fırsat taslak yapılmaz. Bitiş tarihini vermeyen mağazalarda (GOG, Steam Ücretsiz Edin) yazı süreli kampanyayı açıkça belirtir, asla “süresiz” demez ve editörün yayımlamadan önce mağazada doğrulaması istenir. Süresiz Steam F2P oyunu açıkça “Süresiz ücretsiz (oynaması ücretsiz)” diye tanımlar.
+- Süreli Epic teklifi bitiş tarihini Türkiye saatinde yazar; bitmek üzere olan fırsat taslak yapılmaz. Bitiş tarihini vermeyen mağazada (GOG) yazı süreli kampanyayı açıkça belirtir, asla “süresiz” demez ve editörün yayımlamadan önce mağazada doğrulaması istenir. Süresiz Steam F2P oyunu açıkça “Süresiz ücretsiz (oynaması ücretsiz)” diye tanımlar.
 - Üyelik şartı kaynaktan doğrulanamıyorsa üyelik gerektiren teklif otomatik yazılmaz. Bu nedenle Game Pass/Prime/PS Plus içeriği mevcut sürümde dâhil değildir.
 - Mağaza görseli yalnızca resmî mağaza görsel hostundan alınır. Görsel yoksa görsel bölümü atlanır.
 - Taslaklarda Türkçe tanıtım, mağaza bağlantısı, nasıl alınır, bilinen sistem gereksinimleri ve otomatik etiketler (mağaza, tür, ücretsiz oyun, kampanya türü) yer alır. Başlık ve kalıcı bağlantı başlığa göre hazırlanır. Mağaza görsellerine alt metin eklenir.
@@ -53,6 +51,8 @@ python scripts/build_blogger_theme.py `
 Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri, içerikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
 
 ## Kuru çalıştırma (dry run) ve testler
+
+> Not: Actions'taki `dry_run` düğmesi ve çalıştırma öncesi otomatik testler, `workflow-oneri/daily-check.yml` dosyası `.github/workflows/` altına uygulandıktan sonra devreye girer. Yerelde komutlar şimdiden çalışır.
 
 Yeni bir kaynağı canlıya almadan denemek için Actions → `Ücretsiz oyunları kontrol et` → `Run workflow` ekranında **dry_run** seçeneğini işaretleyin. Bu çalıştırma Blogger'a yazmaz, çeviri servisini kullanmaz, `seen.json` dosyasını değiştirmez; bulunan teklifleri ve kaynak notlarını çalışma özetinde listeler. Yerelde: `python -m src.pipeline --dry-run`.
 

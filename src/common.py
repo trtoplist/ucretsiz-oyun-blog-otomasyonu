@@ -39,7 +39,7 @@ class Offer:
     translation_status: str = ""
     language_support: str = "Mağaza kaynağında doğrulanmadı."
     # True for time-limited offers whose end date the store data does not provide
-    # (Steam Free to Keep, GOG giveaways). Offers with end_at are always timed.
+    # (GOG giveaways). Offers with end_at are always timed.
     is_timed: bool = False
 
     @property
