@@ -234,6 +234,7 @@ class GogRobustnessTests(unittest.TestCase):
         self.assertEqual((params["price"], params["discounted"], params["productType"]),
                          ("between:0,0", "eq:true", "in:game"))
         self.assertEqual(params["countryCode"], "TR")
+        self.assertEqual(params["locale"], "en-US")  # tr-TR is not a documented GOG locale
 
 
 class RegistryAndEndToEndTests(unittest.TestCase):
@@ -327,3 +328,35 @@ class DryRunDiagnoseTests(unittest.TestCase):
                     mock.patch.dict("os.environ", {"DRY_RUN": "0"}):
                 self.assertEqual(pipeline.main(["--dry-run"]), 0)
         self.assertTrue(any("tanılama: beklenmeyen hata RuntimeError" in l for l in lines))
+
+
+class GogDiagnoseVariantTests(unittest.TestCase):
+    def test_empty_production_response_probes_variants_and_shows_which_works(self):
+        def responder(url, params=None):
+            if params and set(params) == {"limit", "order"}:
+                return {"products": [gog_product()], "pages": 3}
+            return {"products": [], "pages": 0}
+        with mock.patch.object(common, "get_json", side_effect=responder):
+            text = "\n".join(gog.diagnose())
+        self.assertIn("API biçimi değişmiş olabilir", text)
+        self.assertIn("[sade (yalnızca limit ve order)] -> yanıt anahtarları=[pages,products] products=1", text)
+        self.assertIn("[eski ayar locale=tr-TR] -> yanıt anahtarları=[pages,products] products=0", text)
+
+    def test_http_error_status_is_reported_in_probes(self):
+        import requests
+
+        def responder(url, params=None):
+            response = requests.Response()
+            response.status_code = 400
+            raise requests.HTTPError(response=response)
+        with mock.patch.object(common, "get_json", side_effect=responder):
+            text = "\n".join(gog.diagnose())
+        self.assertIn("HTTP 400", text)
+        self.assertIn("[sade (yalnızca limit ve order)] -> HTTP 400", text)
+
+    def test_non_json_body_is_reported(self):
+        def responder(url, params=None):
+            raise ValueError("not json")
+        with mock.patch.object(common, "get_json", side_effect=responder):
+            text = "\n".join(gog.diagnose())
+        self.assertIn("erişilemedi (ValueError)", text)
