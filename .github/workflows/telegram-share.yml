@@ -3,7 +3,8 @@ name: Blog yazılarını Telegram'da paylaş
 on:
   schedule:
     # Every 15 minutes (UTC). Blogger has no "published" webhook, so new live posts are polled.
-    - cron: "*/15 * * * *"
+    # Off-peak minutes: GitHub delays or drops schedules at :00/:15/:30/:45, when most jobs start.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
