@@ -153,7 +153,7 @@ class GogTests(unittest.TestCase):
         with mock.patch.object(common, "get_json", side_effect=requests.Timeout()):
             problems = []
             self.assertEqual(gog.source_gog({}, problems), [])
-        self.assertEqual(len(problems), 1)
+        self.assertEqual(len(problems), 2)  # homepage sections + catalog
 
 
 class HelperTests(unittest.TestCase):
@@ -167,9 +167,6 @@ class HelperTests(unittest.TestCase):
     def test_clean_store_description_takes_first_paragraph(self):
         self.assertEqual(common.clean_store_description("<p>One &amp; two</p><p>Three</p>"), "One & two")
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class GogRobustnessTests(unittest.TestCase):
@@ -229,7 +226,7 @@ class GogRobustnessTests(unittest.TestCase):
             return {"products": []}
         with mock.patch.object(common, "get_json", side_effect=fake):
             gog.source_gog({}, [])
-        url, params = seen_calls[0]
+        url, params = next(call for call in seen_calls if "catalog.gog.com" in call[0])
         self.assertEqual(url, "https://catalog.gog.com/v1/catalog")
         self.assertEqual((params["price"], params["discounted"], params["productType"]),
                          ("between:0,0", "eq:true", "in:game"))
@@ -305,18 +302,18 @@ class GogDiagnoseTests(unittest.TestCase):
 
     def test_zero_giveaways_is_trusted_only_when_both_filters_verified(self):
         text = self.run_diag(self.api(combined_empty=True, giveaways=0))
-        self.assertIn("iki filtre de çalışıyor ve birleşimleri boş: şu an aktif GOG hediyesi yok", text)
+        self.assertIn("iki filtre de çalışıyor ve birleşimleri boş: katalogda şu an %100 indirimli oyun yok", text)
         broken = self.run_diag(self.api(combined_empty=True, giveaways=0, free_filter_works=False))
         self.assertIn("'fiyat 0' filtresi DOĞRULANAMADI", broken)
         self.assertIn("'hediye yok' sonucuna güvenilmemeli", broken)
-        self.assertNotIn("şu an aktif GOG hediyesi yok", broken)
+        self.assertNotIn("katalogda şu an %100 indirimli oyun yok", broken)
         broken = self.run_diag(self.api(combined_empty=True, giveaways=0, discounted_filter_works=False))
         self.assertIn("'indirimli' filtresi DOĞRULANAMADI", broken)
 
     def test_combined_filter_missing_a_real_giveaway_is_flagged(self):
         text = self.run_diag(self.api(combined_empty=True, giveaways=1))
         self.assertIn("UYARI: birleşik filtre boş döndü ama indirimli listede 1 hediye var", text)
-        self.assertNotIn("şu an aktif GOG hediyesi yok", text)
+        self.assertNotIn("katalogda şu an %100 indirimli oyun yok", text)
 
     def test_changed_schema_is_flagged(self):
         text = self.run_diag(lambda url, params=None: {"items": []})
@@ -392,3 +389,101 @@ class GogDiagnoseVariantTests(unittest.TestCase):
         with mock.patch.object(common, "get_json", side_effect=responder):
             text = "\n".join(gog.diagnose())
         self.assertIn("erişilemedi (ValueError)", text)
+
+
+class SteamFilterTests(unittest.TestCase):
+    def run_steam(self, extra, min_reviews=100):
+        today = datetime.now(timezone.utc).strftime("%d %b %Y")
+        base = {"type": "game", "is_free": True, "name": "Real Game", "short_description": "Short text.",
+                "release_date": {"date": today}, "genres": [{"description": "Free to Play"}],
+                "recommendations": {"total": 500}}
+        base.update(extra)
+        with mock.patch.object(common, "get_text", return_value='<a class="search_result_row" data-ds-appid="111"></a>'), \
+                mock.patch.object(steam, "steam_app_details", return_value=base):
+            return steam.source_steam({}, [], 120, min_reviews)
+
+    def test_popular_game_kept(self):
+        self.assertEqual([o.title for o in self.run_steam({})], ["Real Game"])
+
+    def test_junk_titles_genres_and_unreviewed_games_skipped(self):
+        for extra in ({"name": "Bus Terminal Simulator: Prologue"}, {"name": "DeskHugs: Desktop Friends"},
+                      {"name": "Pixel Pause: Color by Number"}, {"name": "Mini Legends Idle"},
+                      {"genres": [{"description": "Free to Play"}, {"description": "Utilities"}]},
+                      {"recommendations": {"total": 12}}, {"recommendations": None}):
+            self.assertEqual(self.run_steam(extra), [], extra)
+
+    def test_min_reviews_zero_keeps_unreviewed(self):
+        self.assertEqual(len(self.run_steam({"recommendations": None}, min_reviews=0)), 1)
+
+
+def giveaway_api(section_props=None, sections=None, catalog=None):
+    """Fake sections.gog.com + catalog + product API, shaped like the live responses."""
+    props = section_props if section_props is not None else {
+        "endDate": "2099-12-08T13:59:00+00:00",
+        "product": {"id": "1207", "title": "Gift Game", "slug": "gift_game",
+                    "coverHorizontal": "https://images.gog-statics.com/gift.png"}}
+    page = {"sections": sections if sections is not None else [
+        {"sectionId": "530a9d97-d94f-48a8-891c-f69524d9c543", "sectionType": "TAKEOVER_SECTION"},
+        {"sectionId": "aaaabbbb-1111-2222-3333-444455556666", "sectionType": "GIVEAWAY_SECTION"}]}
+
+    def fake(url, params=None):
+        if url == gog.GOG_HOME_SECTIONS_URL:
+            return page
+        if url.startswith("https://sections.gog.com/"):
+            return {"properties": props, "colors": []}
+        if "catalog.gog.com" in url:
+            return catalog if catalog is not None else {"products": []}
+        return GogTests.DETAILS
+    return fake
+
+
+class GogHomepageGiveawayTests(unittest.TestCase):
+    def fetch(self, fake, seen=None):
+        with mock.patch.object(common, "get_json", side_effect=fake):
+            problems = []
+            return gog.source_gog(seen or {}, problems), problems
+
+    def test_homepage_giveaway_found_with_end_date(self):
+        offers, problems = self.fetch(giveaway_api())
+        self.assertEqual(problems, [])
+        o = offers[0]
+        self.assertEqual((o.id, o.title, o.url), ("gog:1207", "Gift Game", "https://www.gog.com/en/game/gift_game"))
+        self.assertEqual(o.end_at, datetime(2099, 12, 8, 13, 59, tzinfo=timezone.utc))
+        self.assertEqual(o.thumbnail, "https://images.gog-statics.com/gift.png")
+        self.assertIn("ana sayfa", o.source_note)
+
+    def test_not_duplicated_when_catalog_also_lists_it(self):
+        offers, _ = self.fetch(giveaway_api(catalog={"products": [gog_product()]}))
+        self.assertEqual([o.id for o in offers], ["gog:1207"])
+
+    def test_no_giveaway_section_and_seen_and_expired(self):
+        self.assertEqual(self.fetch(giveaway_api(sections=[]))[0], [])
+        self.assertEqual(self.fetch(giveaway_api(), seen={"gog:1207": {}})[0], [])
+        expired = {"endDate": "2020-01-01T00:00:00+00:00", "product": {"id": "1", "title": "Old", "slug": "old"}}
+        self.assertEqual(self.fetch(giveaway_api(section_props=expired))[0], [])
+
+    def test_missing_id_is_resolved_through_catalog_slug(self):
+        props = {"endDate": "", "product": {"title": "Gift Game", "slug": "gift_game"}}
+        offers, _ = self.fetch(giveaway_api(section_props=props, catalog={"products": [gog_product(id="99")]}))
+        self.assertEqual(offers[0].id, "gog:99")
+        self.assertIsNone(offers[0].end_at)
+        self.assertTrue(offers[0].timed)
+
+    def test_garbage_section_shapes_never_raise(self):
+        for sections in ({}, "x", [None, 5, {"sectionType": "GIVEAWAY_SECTION", "sectionId": "../x"}]):
+            self.assertEqual(self.fetch(giveaway_api(sections=sections))[0], [], sections)
+        for props in ({}, {"product": None}, {"product": {"title": "X", "slug": "../bad"}}):
+            offers, _ = self.fetch(giveaway_api(section_props=props))
+            self.assertEqual(offers, [], props)
+
+    def test_diagnose_reports_homepage_giveaway(self):
+        with mock.patch.object(common, "get_json", side_effect=giveaway_api()):
+            text = "\n".join(gog.diagnose())
+        self.assertIn("ana sayfa hediyesi: Gift Game · kimlik=1207", text)
+        with mock.patch.object(common, "get_json", side_effect=giveaway_api(sections=[])):
+            text = "\n".join(gog.diagnose())
+        self.assertIn("ana sayfada hediye bölümü (GIVEAWAY_SECTION) yok", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
