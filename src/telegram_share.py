@@ -142,7 +142,7 @@ def send_post(token: str, chat_id: str, info: dict[str, str]) -> tuple[bool, str
 
 def live_posts(service: Any, blog_id: str) -> list[dict[str, Any]]:
     response = service.posts().list(
-        blogId=blog_id, status="live", orderBy="published", maxResults=LIVE_POSTS_TO_CHECK,
+        blogId=blog_id, status="LIVE", orderBy="PUBLISHED", maxResults=LIVE_POSTS_TO_CHECK,
         fetchBodies=True, fetchImages=True,
     ).execute(num_retries=3)
     items = response.get("items") if isinstance(response, dict) else None
