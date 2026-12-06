@@ -23,6 +23,8 @@ from typing import Any
 
 import requests
 
+from .common import clean_html
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SENT_PATH = ROOT / "data" / "telegram_sent.json"
@@ -79,7 +81,22 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
         "timed": meta.get("timed", ""),
         "image": image,
         "desc_en": meta.get("desc-en", ""),
+        "desc_tr": turkish_description(str(post.get("content") or "")),
     }
+
+
+def turkish_description(content: str) -> str:
+    """The "Oyun hakkında" paragraph of a post, used when the post has no English text."""
+    match = re.search(r"<h2[^>]*>\s*Oyun hakkında\s*</h2>\s*<p[^>]*>(.*?)</p>", content, flags=re.I | re.S)
+    return clean_html(match.group(1)) if match else ""
+
+
+def ensure_english_description(info: dict[str, str]) -> None:
+    """Posts drafted before the bilingual format only have Turkish text: translate it for the caption."""
+    if info.get("desc_en") or not info.get("desc_tr"):
+        return
+    from .pipeline import english_description
+    info["desc_en"], _ = english_description(info["desc_tr"], 0)
 
 
 def availability(info: dict[str, str]) -> str:
@@ -191,6 +208,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
             print("Blogda yayındaki yazı yok; örnek gönderilemedi.", file=sys.stderr)
             return 1
         info = parse_post(newest)
+        ensure_english_description(info)
         info["url"] = "https://" + info["url"].split("://", 1)[-1]
         print(f"ÖRNEK: {info['title']} → {info['url']}\n{build_caption(info)}")
         if dry_run:
@@ -219,6 +237,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         if not re.match(r"https?://", info["url"]):
             continue
         info["url"] = "https://" + info["url"].split("://", 1)[1]  # Blogger may report http:// links
+        ensure_english_description(info)
         if dry_run:
             print(f"--- {info['title']} → {info['url']}\n{build_caption(info)}\n")
             continue
