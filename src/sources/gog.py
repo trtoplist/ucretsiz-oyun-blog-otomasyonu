@@ -38,6 +38,7 @@ GOG_DETAILS_URL = "https://api.gog.com/products/{product_id}"
 # translated to Turkish by the pipeline.
 CATALOG_BASE = {"order": "desc:trending", "productType": "in:game",
                 "countryCode": "TR", "locale": "en-US", "currencyCode": "TRY"}
+GOG_HOME_URL = "https://www.gog.com/en/"
 GOG_URL_HOSTS = frozenset({"www.gog.com"})
 GOG_IMAGE_HOSTS = frozenset({"gog-statics.com"})  # matches images.gog-statics.com etc.
 MAX_CANDIDATES = 20
@@ -191,7 +192,7 @@ def source_gog_homepage(seen: dict[str, Any], problems: list[str]) -> list[Offer
             oid, title, description, "GOG", url, image, _genre_names(product), "",
             "Süreli ücretsiz kampanya (GOG hediyesi)", end,
             "GOG resmî ana sayfa hediye kampanyası · ana sayfadaki hediye bandından alınır (GOG hesabı gerekir)",
-            language_support=_language_support(details), is_timed=True,
+            language_support=_language_support(details), is_timed=True, claim_url=GOG_HOME_URL,
         ))
     return found
 
@@ -294,6 +295,11 @@ def diagnose() -> list[str]:
     out.append(f"GOG tanılama: katalog yanıt veriyor ({len(products)} örnek ürün); fiyat alanları "
                + ("okunabiliyor" if price_ok else "OKUNAMIYOR (finalMoney/baseMoney bekleniyordu)"))
     out.append("GOG tanılama: ürün bağlantısı " + ("üretilebiliyor" if product_url(sample) else "ÜRETİLEMİYOR (storeLink/slug)"))
+    # The homepage giveaway may carry no product id; prove the slug lookup fallback finds a known product.
+    if sample.get("id") and sample.get("slug"):
+        resolved = _resolve_product_id({"title": sample.get("title"), "slug": sample.get("slug")})
+        out.append("GOG tanılama: kimliksiz hediye için slug ile ürün arama "
+                   + ("çalışıyor" if resolved == str(sample.get("id")) else "ÇALIŞMIYOR (katalog 'query' araması)"))
     product_id = str(sample.get("id") or "")
     if product_id.isascii() and product_id.isdigit():
         try:
