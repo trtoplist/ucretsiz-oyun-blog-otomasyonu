@@ -175,6 +175,21 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
     posts = live_posts(service, blog_id)
     now = datetime.now(timezone.utc).isoformat()
 
+    if os.environ.get("TEST_LATEST") == "1":
+        # Manual format check: send the newest live post once, without touching the sent list.
+        newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
+        if newest is None:
+            print("Blogda yayındaki yazı yok; örnek gönderilemedi.", file=sys.stderr)
+            return 1
+        info = parse_post(newest)
+        info["url"] = "https://" + info["url"].split("://", 1)[-1]
+        print(f"ÖRNEK: {info['title']} → {info['url']}\n{build_caption(info)}")
+        if dry_run:
+            return 0
+        ok, detail = send_post(token, chat_id, info)
+        print("Örnek gönderildi." if ok else f"Telegram hatası: {detail}")
+        return 0 if ok else 1
+
     if not SENT_PATH.exists():
         state = {"initialized_at": now, "sent": {
             str(p["id"]): {"title": str(p.get("title") or ""), "baseline": True} for p in posts}}

@@ -79,7 +79,7 @@ class MainTests(unittest.TestCase):
         self.config_path.write_text(json.dumps({"telegram_enabled": True, "telegram_chat_id": "@chan"}), encoding="utf-8")
         for p in [mock.patch.object(telegram_share, "SENT_PATH", self.sent_path),
                   mock.patch.object(telegram_share, "CONFIG_PATH", self.config_path),
-                  mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "TELEGRAM_BOT_TOKEN": "t", "DRY_RUN": "0"})]:
+                  mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "TELEGRAM_BOT_TOKEN": "t", "DRY_RUN": "0", "TEST_LATEST": "0"})]:
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
@@ -118,6 +118,14 @@ class MainTests(unittest.TestCase):
         with mock.patch.object(telegram_share, "telegram_call", return_value={"ok": False, "description": "x"}):
             self.assertEqual(telegram_share.main([], service=self.service([post_from(offer(), "b")])), 1)
         self.assertNotIn("b", json.loads(self.sent_path.read_text())["sent"])
+
+    def test_test_latest_sends_newest_without_recording(self):
+        posts = [post_from(offer(), "a", "2026-12-01T00:00:00Z"), post_from(offer(title="Newest"), "b", "2026-12-05T00:00:00Z")]
+        with mock.patch.dict("os.environ", {"TEST_LATEST": "1"}), \
+                mock.patch.object(telegram_share, "telegram_call", return_value={"ok": True, "result": {}}) as call:
+            self.assertEqual(telegram_share.main([], service=self.service(posts)), 0)
+        self.assertIn("Newest", call.call_args[0][2]["caption"])
+        self.assertFalse(self.sent_path.exists())
 
     def test_disabled_does_nothing(self):
         self.config_path.write_text(json.dumps({"telegram_enabled": False}))

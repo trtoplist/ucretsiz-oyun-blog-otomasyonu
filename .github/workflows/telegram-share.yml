@@ -10,6 +10,10 @@ on:
         description: "Kuru çalıştırma: Telegram'a göndermez, kayıt dosyasını değiştirmez; gönderilecek mesajları listeler"
         type: boolean
         default: false
+      test_latest:
+        description: "Örnek: blogdaki en yeni yayındaki yazıyı kanala bir kez gönderir (kayda eklemez)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,6 +28,7 @@ jobs:
     timeout-minutes: 10
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      TEST_LATEST: ${{ inputs.test_latest && '1' || '0' }}
     steps:
       - name: Kaynak kodunu al
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,7 +52,7 @@ jobs:
         run: python -m src.telegram_share
       - name: Gönderim kaydını sakla
         # always(): a message sent before a later failure must still be recorded to avoid reposting it.
-        if: ${{ always() && env.DRY_RUN != '1' }}
+        if: ${{ always() && env.DRY_RUN != '1' && env.TEST_LATEST != '1' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
