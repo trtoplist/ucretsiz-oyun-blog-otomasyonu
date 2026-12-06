@@ -69,6 +69,31 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(info["image"], "https://img/x.jpg")
         self.assertEqual(info["desc_en"], "")
         self.assertIn("Limited Time", telegram_share.build_caption(info))
+        self.assertEqual((info["title"], info["store"]), ("Old Game", "Steam"))
+        cap = telegram_share.build_caption(info)
+        self.assertIn("<b>Old Game (Steam)</b>", cap)
+        self.assertNotIn("ücretsiz", cap)
+        labelled = telegram_share.parse_post({"id": "8", "url": "https://b/y", "title": "Some Title",
+                                              "labels": ["GOG", "Ücretsiz Oyun"], "content": ""})
+        self.assertEqual(labelled["store"], "GOG")
+
+
+class OldPostDescriptionTests(unittest.TestCase):
+    def test_turkish_paragraph_is_translated_for_caption(self):
+        content = "<h2>Oyun hakkında</h2>\n<p>Bu oyun için bir macera ve bulmaca dünyası.</p>"
+        info = telegram_share.parse_post({"id": "1", "url": "https://b/x", "title": "Cats ücretsiz: Steam fırsatı",
+                                          "content": content})
+        self.assertEqual(info["desc_tr"], "Bu oyun için bir macera ve bulmaca dünyası.")
+        with mock.patch.object(pipeline, "english_description", return_value=("A cozy puzzle adventure.", 10)) as tr:
+            telegram_share.ensure_english_description(info)
+        tr.assert_called_once()
+        self.assertIn("A cozy puzzle adventure.", telegram_share.build_caption(info))
+
+    def test_existing_english_text_is_not_retranslated(self):
+        info = {"desc_en": "Already English.", "desc_tr": "Türkçe"}
+        with mock.patch.object(pipeline, "english_description") as tr:
+            telegram_share.ensure_english_description(info)
+        tr.assert_not_called()
 
 
 class MainTests(unittest.TestCase):
@@ -79,6 +104,7 @@ class MainTests(unittest.TestCase):
         self.config_path.write_text(json.dumps({"telegram_enabled": True, "telegram_chat_id": "@chan"}), encoding="utf-8")
         for p in [mock.patch.object(telegram_share, "SENT_PATH", self.sent_path),
                   mock.patch.object(telegram_share, "CONFIG_PATH", self.config_path),
+                  mock.patch.object(pipeline, "english_description", return_value=("English text.", 0)),
                   mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "TELEGRAM_BOT_TOKEN": "t", "DRY_RUN": "0", "TEST_LATEST": "0"})]:
             p.start()
             self.addCleanup(p.stop)

@@ -23,6 +23,8 @@ from typing import Any
 
 import requests
 
+from .common import clean_html
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SENT_PATH = ROOT / "data" / "telegram_sent.json"
@@ -53,6 +55,15 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
     parser.feed(str(post.get("content") or ""))
     meta = dict(parser.meta)
     title = meta.get("title") or re.split(r"\s+\|\s+", str(post.get("title") or ""))[0].strip()
+    store = meta.get("store", "")
+    if not meta:
+        # Posts drafted before the bilingual format: "<Game> ücretsiz: <Store> fırsatı" (Turkish).
+        old = re.fullmatch(r"(.+?)\s+ücretsiz:\s+(.+?)\s+fırsatı", title, flags=re.I)
+        if old:
+            title, store = old.group(1).strip(), old.group(2).strip()
+        labels = post.get("labels") if isinstance(post.get("labels"), list) else []
+        known = {"steam": "Steam", "epic games": "Epic Games", "gog": "GOG"}
+        store = store or next((known[str(l).lower()] for l in labels if str(l).lower() in known), "")
     image = meta.get("image") or parser.first_image
     images = post.get("images") if isinstance(post.get("images"), list) else []
     if not image and images and isinstance(images[0], dict):
@@ -64,13 +75,28 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
         "url": str(post.get("url") or ""),
         "published": str(post.get("published") or ""),
         "title": title,
-        "store": meta.get("store", ""),
+        "store": store,
         "price": meta.get("price", ""),
         "end": meta.get("end", ""),
         "timed": meta.get("timed", ""),
         "image": image,
         "desc_en": meta.get("desc-en", ""),
+        "desc_tr": turkish_description(str(post.get("content") or "")),
     }
+
+
+def turkish_description(content: str) -> str:
+    """The "Oyun hakkında" paragraph of a post, used when the post has no English text."""
+    match = re.search(r"<h2[^>]*>\s*Oyun hakkında\s*</h2>\s*<p[^>]*>(.*?)</p>", content, flags=re.I | re.S)
+    return clean_html(match.group(1)) if match else ""
+
+
+def ensure_english_description(info: dict[str, str]) -> None:
+    """Posts drafted before the bilingual format only have Turkish text: translate it for the caption."""
+    if info.get("desc_en") or not info.get("desc_tr"):
+        return
+    from .pipeline import english_description
+    info["desc_en"], _ = english_description(info["desc_tr"], 0)
 
 
 def availability(info: dict[str, str]) -> str:
@@ -182,6 +208,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
             print("Blogda yayındaki yazı yok; örnek gönderilemedi.", file=sys.stderr)
             return 1
         info = parse_post(newest)
+        ensure_english_description(info)
         info["url"] = "https://" + info["url"].split("://", 1)[-1]
         print(f"ÖRNEK: {info['title']} → {info['url']}\n{build_caption(info)}")
         if dry_run:
@@ -210,6 +237,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         if not re.match(r"https?://", info["url"]):
             continue
         info["url"] = "https://" + info["url"].split("://", 1)[1]  # Blogger may report http:// links
+        ensure_english_description(info)
         if dry_run:
             print(f"--- {info['title']} → {info['url']}\n{build_caption(info)}\n")
             continue
