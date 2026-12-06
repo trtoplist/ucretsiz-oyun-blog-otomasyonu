@@ -53,6 +53,15 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
     parser.feed(str(post.get("content") or ""))
     meta = dict(parser.meta)
     title = meta.get("title") or re.split(r"\s+\|\s+", str(post.get("title") or ""))[0].strip()
+    store = meta.get("store", "")
+    if not meta:
+        # Posts drafted before the bilingual format: "<Game> ücretsiz: <Store> fırsatı" (Turkish).
+        old = re.fullmatch(r"(.+?)\s+ücretsiz:\s+(.+?)\s+fırsatı", title, flags=re.I)
+        if old:
+            title, store = old.group(1).strip(), old.group(2).strip()
+        labels = post.get("labels") if isinstance(post.get("labels"), list) else []
+        known = {"steam": "Steam", "epic games": "Epic Games", "gog": "GOG"}
+        store = store or next((known[str(l).lower()] for l in labels if str(l).lower() in known), "")
     image = meta.get("image") or parser.first_image
     images = post.get("images") if isinstance(post.get("images"), list) else []
     if not image and images and isinstance(images[0], dict):
@@ -64,7 +73,7 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
         "url": str(post.get("url") or ""),
         "published": str(post.get("published") or ""),
         "title": title,
-        "store": meta.get("store", ""),
+        "store": store,
         "price": meta.get("price", ""),
         "end": meta.get("end", ""),
         "timed": meta.get("timed", ""),

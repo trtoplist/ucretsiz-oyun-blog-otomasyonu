@@ -69,6 +69,13 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(info["image"], "https://img/x.jpg")
         self.assertEqual(info["desc_en"], "")
         self.assertIn("Limited Time", telegram_share.build_caption(info))
+        self.assertEqual((info["title"], info["store"]), ("Old Game", "Steam"))
+        cap = telegram_share.build_caption(info)
+        self.assertIn("<b>Old Game (Steam)</b>", cap)
+        self.assertNotIn("ücretsiz", cap)
+        labelled = telegram_share.parse_post({"id": "8", "url": "https://b/y", "title": "Some Title",
+                                              "labels": ["GOG", "Ücretsiz Oyun"], "content": ""})
+        self.assertEqual(labelled["store"], "GOG")
 
 
 class MainTests(unittest.TestCase):
