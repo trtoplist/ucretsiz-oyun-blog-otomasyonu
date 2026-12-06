@@ -1,9 +1,9 @@
 """Put the store's badge on a corner of the cover image for Telegram posts.
 
-The badge is drawn with Pillow (brand colour + store name), so no logo files or image hosting
-are needed. To use a real logo instead, drop a transparent PNG at assets/store-logos/<key>.png
-(e.g. steam.png); it is used automatically when present. New stores (e.g. Prime Gaming) only
-need an entry in STORE_BADGES.
+assets/store-logos/<key>.png holds a ready-made badge per store (logo + name on the brand
+colour, transparent background). Steam, Epic Games and GOG logos come from Simple Icons
+(CC0, https://simpleicons.org); Prime Gaming uses a plain crown. A store without a PNG gets a
+text badge drawn with Pillow. New stores only need an entry in STORE_BADGES (and a PNG).
 """
 from __future__ import annotations
 
@@ -49,14 +49,14 @@ def draw_badge(cover: Image.Image, store: str) -> Image.Image:
     margin = max(10, width // 40)
     logo_path = LOGO_DIR / f"{key}.png"
     if logo_path.is_file():
-        logo = Image.open(logo_path).convert("RGBA")
-        target_h = max(24, height // 7)
-        logo = logo.resize((max(1, logo.width * target_h // logo.height), target_h), Image.LANCZOS)
-        pad = target_h // 5
-        plate = Image.new("RGBA", (logo.width + 2 * pad, logo.height + 2 * pad), (0, 0, 0, 0))
-        ImageDraw.Draw(plate).rounded_rectangle((0, 0, plate.width - 1, plate.height - 1),
-                                                radius=pad * 2, fill=background)
-        plate.alpha_composite(logo, (pad, pad))
+        # A ready-made badge (logo + name on the brand plate): only scale it to the cover.
+        plate = Image.open(logo_path).convert("RGBA")
+        target_h = max(28, height // 5)
+        target_w = plate.width * target_h // plate.height
+        if target_w > width * 3 // 5:  # very wide badge on a narrow cover
+            target_w = width * 3 // 5
+            target_h = plate.height * target_w // plate.width
+        plate = plate.resize((max(1, target_w), max(1, target_h)), Image.LANCZOS)
     else:
         font = _font(max(16, height // 10))
         left, top, right, bottom = ImageDraw.Draw(image).textbbox((0, 0), text, font=font)
