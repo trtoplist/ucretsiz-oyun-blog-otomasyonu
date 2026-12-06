@@ -2,11 +2,9 @@ name: Blog yazılarını Telegram'da paylaş
 
 on:
   schedule:
-    # Three times a day, 5 minutes after the store scan. Türkiye saati (UTC+3): 06:05, 12:05, 19:35.
-    # Blogger has no "published" webhook, so live posts are polled; posts published in between
-    # are shared at the next run (or right away with Run workflow).
-    - cron: "5 3,9 * * *"
-    - cron: "35 16 * * *"
+    # Every 15 minutes (UTC). Blogger has no "published" webhook, so new live posts are polled.
+    # Off-peak minutes: GitHub delays or drops schedules at :00/:15/:30/:45, when most jobs start.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

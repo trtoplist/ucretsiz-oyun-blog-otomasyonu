@@ -14,12 +14,12 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──taslak──▶  Taslaklar ──siz "Yayınla"──▶ telegram-share.yml
- (06:00, 12:00, 19:30)                                     (06:05, 12:05, 19:35)
+ (06:00, 12:00, 19:30)                                     (15 dakikada bir)
 ```
 
 1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 19:30'da (`cron` satırları UTC'dir: 03:00, 09:00, 16:30) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
-3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) her gün Türkiye saatiyle 06:05, 12:05 ve 19:35'te blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
 
 Tekrarları önlemek için iki kayıt dosyası tutulur ve iş akışları bunları depoya kendileri commit'ler:
 
@@ -120,7 +120,7 @@ Depoda **Settings → Secrets and variables → Actions → New repository secre
 4. Aynı iş akışını dry_run olmadan çalıştırın ve **Blogger → Taslaklar**'ı kontrol edin.
 5. **Actions → Blog yazılarını Telegram'da paylaş → Run workflow** ile ilk çalıştırmayı yapın (mevcut yazıları kaydeder). Biçimi görmek için **test_latest** seçeneğiyle en yeni yazıyı kanala bir kez gönderin.
 
-Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip yayımlamak; yazı bir sonraki Telegram çalıştırmasında (06:05, 12:05 veya 19:35) kanala düşer. Hemen paylaşmak için iş akışını **Run workflow** ile elle çalıştırabilirsiniz.
+Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip yayımlamak; yaklaşık 15 dakika içinde kanala düşer.
 
 ## Ayarlar (`config.json`)
 
@@ -169,7 +169,7 @@ Testler örnek mağaza yanıtları kullanır; canlı uç noktaların değişmedi
 
 ```
 .github/workflows/daily-check.yml     06:00/12:00/19:30: mağazaları tara, Blogger taslağı oluştur
-.github/workflows/telegram-share.yml  06:05/12:05/19:35: yayımlanan yazıları kanala gönder
+.github/workflows/telegram-share.yml  15 dakikada bir: yayımlanan yazıları kanala gönder
 src/pipeline.py                       Tarama, filtreler, çeviri, iki dilli yazı, Blogger taslağı
 src/sources/                          Mağaza kaynakları (epic.py, steam.py, gog.py, registry.py)
 src/telegram_share.py                 Blogger'dan yayındaki yazıları okuyup Telegram'a gönderme
@@ -196,7 +196,7 @@ python scripts/build_blogger_theme.py --source theme-<blog-id>.xml --output tema
 - **"Yeni uygun oyun yok":** O an filtrelerden geçen yeni teklif yok; bu normaldir.
 - **Blogger 401/403 veya `invalid_grant`:** Secret adlarını kontrol edin; yenileme belirtecinin süresi dolmuş olabilir. `scripts/oauth_setup.py` ile yeniden üretip secret'ı güncelleyin.
 - **Telegram "chat not found" / "not enough rights":** `telegram_chat_id` doğru mu, bot kanalda mesaj gönderme yetkili yönetici mi kontrol edin.
-- **Yazı yayımlandı ama kanala gelmedi:** İş akışı günde 3 kez (06:05, 12:05, 19:35) çalışır, GitHub zamanlamaları gecikebilir; beklemeden paylaşmak için Run workflow kullanın. Telegram iş akışının **ilk** çalıştırması mevcut yazıları yalnızca kaydeder. Elle denemek için `test_latest` kullanın.
+- **Yazı yayımlandı ama kanala gelmedi:** İş akışı 15 dakikada bir çalışır, GitHub zamanlamaları gecikebilir. Telegram iş akışının **ilk** çalıştırması mevcut yazıları yalnızca kaydeder. Elle denemek için `test_latest` kullanın.
 - **Kayıt dosyası commit'lenemiyor:** Workflow permissions'ı "Read and write" yapın.
 - **Zamanlanmış iş akışı çalışmıyor:** Actions sekmesinde devre dışı olup olmadığına bakın. GitHub, 60 gün işlem görmeyen depolarda zamanlanmış iş akışlarını kapatır.
 - **Bir oyunun çevirisi tutmuyor:** 3 denemeden sonra `seen.json`'da `skipped` olarak işaretlenir ve sırayı tıkamaz; isterseniz o yazıyı elle hazırlayın.
