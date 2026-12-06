@@ -54,6 +54,7 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
     parser = PostParser()
     parser.feed(str(post.get("content") or ""))
     meta = dict(parser.meta)
+    timed_old = ""
     title = meta.get("title") or re.split(r"\s+\|\s+", str(post.get("title") or ""))[0].strip()
     store = meta.get("store", "")
     if not meta:
@@ -64,6 +65,8 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
         labels = post.get("labels") if isinstance(post.get("labels"), list) else []
         known = {"steam": "Steam", "epic games": "Epic Games", "gog": "GOG"}
         store = store or next((known[str(l).lower()] for l in labels if str(l).lower() in known), "")
+        lowered = {str(l).lower() for l in labels}
+        timed_old = "0" if "süresiz ücretsiz" in lowered else ("1" if "süreli kampanya" in lowered else "")
     image = meta.get("image") or parser.first_image
     images = post.get("images") if isinstance(post.get("images"), list) else []
     if not image and images and isinstance(images[0], dict):
@@ -78,25 +81,45 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
         "store": store,
         "price": meta.get("price", ""),
         "end": meta.get("end", ""),
-        "timed": meta.get("timed", ""),
+        "timed": meta.get("timed", "") or (timed_old if not meta else ""),
         "image": image,
         "desc_en": meta.get("desc-en", ""),
         "desc_tr": turkish_description(str(post.get("content") or "")),
+        "steam_app": steam_app_id(str(post.get("content") or "")),
     }
+
+
+def steam_app_id(content: str) -> str:
+    match = re.search(r"https://store\.steampowered\.com/app/(\d+)", content)
+    return match.group(1) if match else ""
 
 
 def turkish_description(content: str) -> str:
     """The "Oyun hakkında" paragraph of a post, used when the post has no English text."""
-    match = re.search(r"<h2[^>]*>\s*Oyun hakkında\s*</h2>\s*<p[^>]*>(.*?)</p>", content, flags=re.I | re.S)
+    match = re.search(r"<h2[^>]*>\s*Oyun hakkında\s*</h2>\s*<p[^>]*>(.*?)</p>", html.unescape(content), flags=re.I | re.S)
     return clean_html(match.group(1)) if match else ""
 
 
 def ensure_english_description(info: dict[str, str]) -> None:
     """Posts drafted before the bilingual format only have Turkish text: translate it for the caption."""
-    if info.get("desc_en") or not info.get("desc_tr"):
+    if info.get("desc_en"):
         return
-    from .pipeline import english_description
-    info["desc_en"], _ = english_description(info["desc_tr"], 0)
+    if info.get("steam_app"):
+        # Steam has the store's own English text: better than a machine translation.
+        try:
+            from .common import clean_store_description, get_json
+            payload = get_json("https://store.steampowered.com/api/appdetails",
+                               params={"appids": info["steam_app"], "l": "english"})
+            data = ((payload or {}).get(info["steam_app"]) or {}).get("data") or {}
+            info["desc_en"] = clean_store_description(data.get("short_description"))[:600]
+        except (requests.RequestException, ValueError, AttributeError, TypeError) as exc:
+            print(f"Steam İngilizce açıklaması alınamadı: {type(exc).__name__}")
+    if not info.get("desc_en") and info.get("desc_tr"):
+        from .pipeline import english_description
+        info["desc_en"], _ = english_description(info["desc_tr"], 0)
+    if not info.get("desc_en"):
+        print(f"Uyarı: İngilizce açıklama bulunamadı ({info.get('title')}); "
+              f"Türkçe paragraf {'var' if info.get('desc_tr') else 'yok'}.")
 
 
 def availability(info: dict[str, str]) -> str:

@@ -89,6 +89,22 @@ class OldPostDescriptionTests(unittest.TestCase):
         tr.assert_called_once()
         self.assertIn("A cozy puzzle adventure.", telegram_share.build_caption(info))
 
+    def test_steam_post_uses_english_store_text_and_free_to_play_label(self):
+        content = ('<h2>Oyun hakk&#305;nda</h2><p>T\u00fcrk\u00e7e a\u00e7\u0131klama burada ve \u00e7ok g\u00fczel.</p>'
+                   '<a href="https://store.steampowered.com/app/123/">Steam</a>')
+        info = telegram_share.parse_post({"id": "1", "url": "https://b/x", "title": "X ücretsiz: Steam fırsatı",
+                                          "labels": ["Steam", "Süresiz Ücretsiz"], "content": content})
+        self.assertTrue(info["desc_tr"])
+        self.assertEqual((info["steam_app"], info["timed"]), ("123", "0"))
+        payload = {"123": {"data": {"short_description": "Find 100 cats in Russia."}}}
+        with mock.patch("src.common.get_json", return_value=payload), \
+                mock.patch.object(pipeline, "english_description") as tr:
+            telegram_share.ensure_english_description(info)
+        tr.assert_not_called()
+        cap = telegram_share.build_caption(info)
+        self.assertIn("Find 100 cats in Russia.", cap)
+        self.assertIn("Free to Play", cap)
+
     def test_existing_english_text_is_not_retranslated(self):
         info = {"desc_en": "Already English.", "desc_tr": "Türkçe"}
         with mock.patch.object(pipeline, "english_description") as tr:
