@@ -67,8 +67,10 @@ def source_epic(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
                 continue
             requirements_obj = item.get("pcRequirements") or {}
             req = clean_html(requirements_obj.get("minimum") or "")
+            fmt = price.get("fmtPrice") if isinstance(price.get("fmtPrice"), dict) else {}
+            original_price = str(fmt.get("originalPrice") or "").strip()[:20]
             found.append(Offer(oid, title, desc, "Epic Games", url, image, [], req, "Süreli ücretsiz kampanya", end,
-                               "Epic Games Store Türkiye resmî kampanya verisi"))
+                               "Epic Games Store Türkiye resmî kampanya verisi", original_price=original_price))
             break
     return found
 

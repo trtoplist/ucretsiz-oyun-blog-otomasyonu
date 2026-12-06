@@ -127,6 +127,102 @@ def translate_description(text: str, used_today: int) -> tuple[str | None, int, 
         return None, charge, "Ücretsiz çeviri servisine erişilemedi"
 
 
+def looks_english(text: str) -> bool:
+    value = f" {text.lower()} "
+    hints = (" the ", " and ", " of ", " to ", " a ", " in ", " your ", " with ", " is ", " you ")
+    return sum(token in value for token in hints) >= 2 and not looks_turkish(text)
+
+
+def english_description(text: str, used_today: int) -> tuple[str, int]:
+    """English text for the English half of the post and for Telegram.
+
+    Store text that is already English is used as is. Turkish store text (Epic/Steam serve
+    tr-TR) is translated with MyMemory. Returns "" when no trustworthy English text is available:
+    the post then shows the English facts without a description, never Turkish text as English.
+    """
+    original = translation_input(text)
+    if not original:
+        return "", 0
+    if not looks_turkish(original):
+        return original, 0
+    charge = len(original)
+    if used_today + charge > TRANSLATION_DAILY_LIMIT:
+        return "", 0
+    try:
+        response = requests.get(
+            TRANSLATION_URL,
+            params={"q": original, "langpair": "tr|en", "mt": "1"},
+            timeout=30,
+            headers={"User-Agent": USER_AGENT},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        translated = html.unescape(str((payload.get("responseData") or {}).get("translatedText") or "")).strip()
+        if int(payload.get("responseStatus", 0)) != 200 or len(translated) < 20 or not looks_english(translated):
+            return "", charge
+        return translated, charge
+    except (requests.RequestException, ValueError, TypeError):
+        return "", charge
+
+
+def english_end_text(offer: Offer) -> str:
+    if offer.end_at:
+        return "Free until " + offer.end_at.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
+    if offer.is_timed:
+        return "Limited time: the store does not publish the end date, so claim it soon."
+    return "Free to play: no end date."
+
+
+def meta_block(offer: Offer) -> str:
+    """Hidden data the Telegram sharer reads back from the published post (src/telegram_share.py)."""
+    attrs = {
+        "data-title": offer.title,
+        "data-store": offer.store,
+        "data-price": offer.original_price,
+        "data-end": offer.end_at.astimezone(timezone.utc).isoformat() if offer.end_at else "",
+        "data-timed": "1" if offer.timed else "0",
+        "data-image": offer.thumbnail,
+        "data-desc-en": offer.description_en[:600],
+    }
+    rendered = " ".join(f'{key}="{html.escape(value, quote=True)}"' for key, value in attrs.items())
+    return f'<div class="fgd-meta" hidden style="display:none" {rendered}></div>'
+
+
+def build_english(offer: Offer) -> list[str]:
+    url, store, title = (html.escape(offer.url, quote=True), html.escape(offer.store), html.escape(offer.title))
+    kind = "a limited-time giveaway" if offer.timed else "free to play"
+    parts = [
+        '<div id="en" lang="en">',
+        f"<p><strong>Free game:</strong> {title} is {kind} on {store}.</p>",
+    ]
+    facts = [f"<strong>Store:</strong> {store}", "<strong>Platform:</strong> PC"]
+    if offer.original_price:
+        facts.append(f"<strong>Normal price:</strong> <s>{html.escape(offer.original_price)}</s> → FREE")
+    parts.append(f"<p>{' · '.join(facts)}</p>")
+    if offer.description_en:
+        parts.extend(["<h2>About the game</h2>", f"<p>{html.escape(offer.description_en)}</p>"])
+    parts.extend([
+        "<h2>Availability</h2>",
+        f"<p>{html.escape(english_end_text(offer))} Terms can differ by country and account; "
+        + ("check the giveaway banner on the official homepage.</p>" if offer.claim_url
+           else "check the price on the official store page.</p>"),
+        "<h2>How to claim</h2>",
+    ])
+    if offer.claim_url:
+        claim = html.escape(offer.claim_url, quote=True)
+        parts.append(
+            f'<ol><li><a href="{claim}" rel="nofollow noopener" target="_blank">Open the official {store} homepage</a> and sign in.</li>'
+            f"<li>Find the {title} giveaway banner on the homepage and click its button to claim the game for free.</li>"
+            f'<li>The game is added to your library. The <a href="{url}" rel="nofollow noopener" target="_blank">product page</a> may still show the normal price: do not buy it there.</li></ol>')
+    else:
+        parts.append(
+            f'<ol><li><a href="{url}" rel="nofollow noopener" target="_blank">Open the official {store} page for {title}</a>.</li>'
+            "<li>Sign in and check that the price shows as free.</li>"
+            "<li>Add the game to your account before the offer ends.</li></ol>")
+    parts.append("</div>")
+    return parts
+
+
 def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str]:
     tz = ZoneInfo(timezone_name)
     if offer.end_at:
@@ -149,11 +245,21 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
         facts.append(f"<strong>Tür:</strong> {html.escape(genre)}")
     facts.append(f"<strong>Türkçe dil desteği:</strong> {html.escape(offer.language_support)}")
     parts = [
+        '<p class="fgd-lang"><a href="#en">🇬🇧 English</a> · <a href="#tr">🇹🇷 Türkçe</a></p>',
+    ]
+    if offer.thumbnail:
+        parts.append(f'<p><img src="{html.escape(offer.thumbnail, quote=True)}" alt="{html.escape(offer.title, quote=True)}" loading="lazy"></p>')
+    parts.extend(build_english(offer))
+    parts.extend([
+        "<hr>",
+        '<div id="tr" lang="tr">',
         f"<p><strong>Ücretsiz oyun fırsatı:</strong> {html.escape(access_summary)}</p>",
         f"<p>{' · '.join(facts)}</p>",
         "<h2>Oyun hakkında</h2>",
         f"<p>{html.escape(offer.description)}</p>",
-    ]
+    ])
+    if offer.original_price:
+        parts.append(f"<p><strong>Normal fiyat:</strong> <s>{html.escape(offer.original_price)}</s> → ÜCRETSİZ</p>")
     product_link = f'<a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">'
     if offer.claim_url:
         # Homepage giveaway: the product page keeps the normal price, so never tell readers to look for "free" there.
@@ -176,10 +282,10 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
     ])
     if offer.requirements:
         parts.extend(["<h2>Sistem gereksinimleri</h2>", f"<p>{html.escape(offer.requirements[:2500])}</p>"])
-    if offer.thumbnail:
-        parts.append(f'<p><img src="{html.escape(offer.thumbnail, quote=True)}" alt="{html.escape(offer.title, quote=True)} oyun görseli" loading="lazy"></p>')
     source_label = "Kaynak" if offer.claim_url else "Kaynak ve güncel fiyat"
     parts.append(f'<p>{source_label}: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)}.</p>')
+    parts.append("</div>")
+    parts.append(meta_block(offer))
     return "\n".join(parts), labels, "Taslak; kontrol ve onay bekliyor."
 
 
@@ -212,7 +318,7 @@ def blogger_service() -> Any:
 
 
 def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str]) -> str:
-    title = f"{offer.title} ücretsiz: {offer.store} fırsatı"
+    title = f"{offer.title} Free on {offer.store} | Ücretsiz {offer.store} Fırsatı"
     payload = {
         "kind": "blogger#post", "title": title, "content": content, "labels": labels,
     }
@@ -307,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
         # Limit is applied after translation: an untranslatable offer must not occupy the slot of a good one.
         if len(translated_safe) >= max_posts:
             break
-        translated, charged, status = translate_description(offer.description, used_today)
+        source_text = offer.description
+        translated, charged, status = translate_description(source_text, used_today)
         used_today += charged
         if not translated:
             print(f"Atlandı ({offer.title}): {status}")
@@ -320,6 +427,8 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"Kalıcı olarak atlandı ({offer.title}): {MAX_TRANSLATION_FAILURES} başarısız çeviri")
             continue
         failures.pop(offer.id, None)
+        offer.description_en, charged = english_description(source_text, used_today)
+        used_today += charged
         offer.description = translated
         offer.translation_status = status
         translated_safe.append(offer)

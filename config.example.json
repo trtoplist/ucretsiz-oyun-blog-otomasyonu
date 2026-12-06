@@ -24,5 +24,7 @@
   "steam_min_reviews": 100,
   "max_posts_per_run": 3,
   "campaign_safety_hours": 2,
-  "draft_only": true
+  "draft_only": true,
+  "telegram_enabled": false,
+  "telegram_chat_id": "@freegamedealsdaily"
 }

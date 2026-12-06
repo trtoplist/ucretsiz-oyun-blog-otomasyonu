@@ -1,0 +1,137 @@
+import json
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+from src import pipeline, telegram_share
+from src.common import Offer
+
+
+def offer(**kw):
+    base = dict(id="gog:1", title="Die Young", description="Bu oyun için bir macera ve hayatta kalma dünyası.",
+                store="GOG", url="https://www.gog.com/en/game/die_young",
+                thumbnail="https://images.gog-statics.com/a.jpg", genres=[], requirements="",
+                offer_type="Süreli ücretsiz kampanya", end_at=None, source_note="kaynak", is_timed=True)
+    base.update(kw)
+    return Offer(**base)
+
+
+def post_from(o, pid="p1", published="2026-12-06T10:00:00Z"):
+    content, _, _ = pipeline.build_content(o, "Europe/Istanbul")
+    return {"id": pid, "url": "http://example.blogspot.com/2026/12/x.html", "published": published,
+            "title": f"{o.title} Free on {o.store} | Ücretsiz", "content": content}
+
+
+class BilingualContentTests(unittest.TestCase):
+    def test_english_first_then_turkish_with_switch_and_meta(self):
+        o = offer(description_en="Survive & explore <an> open world.", original_price="₺299.00")
+        html, _, _ = pipeline.build_content(o, "Europe/Istanbul")
+        self.assertLess(html.index('id="en"'), html.index('id="tr"'))
+        self.assertIn('href="#tr"', html)
+        self.assertIn("Survive &amp; explore &lt;an&gt; open world.", html)
+        self.assertIn("<s>₺299.00</s> → FREE", html)
+        self.assertIn("<s>₺299.00</s> → ÜCRETSİZ", html)
+        self.assertIn('class="fgd-meta"', html)
+
+    def test_english_description_keeps_english_and_rejects_untranslatable(self):
+        self.assertEqual(pipeline.english_description("A fast game about the sea.", 0), ("A fast game about the sea.", 0))
+        with mock.patch.object(pipeline.requests, "get", side_effect=pipeline.requests.ConnectionError()):
+            text, _ = pipeline.english_description("Bu oyun için bir macera ve strateji dünyası.", 0)
+        self.assertEqual(text, "")
+
+
+class CaptionTests(unittest.TestCase):
+    def test_caption_from_meta(self):
+        end = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)
+        o = offer(end_at=end, description_en="Ready for survival? " * 3, original_price="₺299.00")
+        info = telegram_share.parse_post(post_from(o))
+        self.assertEqual(info["title"], "Die Young")
+        self.assertEqual(info["image"], "https://images.gog-statics.com/a.jpg")
+        cap = telegram_share.build_caption(info)
+        self.assertIn("<b>Die Young (GOG)</b>", cap)
+        self.assertIn("<s>₺299.00</s> ➔ <b>FREE</b>", cap)
+        self.assertIn("Until 10 Dec 2026, 15:00 UTC", cap)
+        self.assertIn("📝 <i>Ready for survival?", cap)
+
+    def test_caption_escapes_and_respects_limit(self):
+        info = {"title": "<b>x</b>", "store": "Steam", "price": "", "end": "", "timed": "0", "image": "",
+                "desc_en": "word " * 600, "url": "https://x", "id": "1", "published": ""}
+        cap = telegram_share.build_caption(info)
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", cap)
+        self.assertIn("Free to Play", cap)
+        self.assertLessEqual(len(cap), telegram_share.CAPTION_LIMIT)
+
+    def test_old_post_without_meta_uses_title_and_first_image(self):
+        info = telegram_share.parse_post({"id": "9", "url": "https://b/x", "title": "Old Game ücretsiz: Steam fırsatı",
+                                          "content": '<p>Türkçe</p><img src="https://img/x.jpg">'})
+        self.assertEqual(info["image"], "https://img/x.jpg")
+        self.assertEqual(info["desc_en"], "")
+        self.assertIn("Limited Time", telegram_share.build_caption(info))
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.sent_path, self.config_path = root / "data" / "telegram_sent.json", root / "config.json"
+        self.config_path.write_text(json.dumps({"telegram_enabled": True, "telegram_chat_id": "@chan"}), encoding="utf-8")
+        for p in [mock.patch.object(telegram_share, "SENT_PATH", self.sent_path),
+                  mock.patch.object(telegram_share, "CONFIG_PATH", self.config_path),
+                  mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "TELEGRAM_BOT_TOKEN": "t", "DRY_RUN": "0", "TEST_LATEST": "0"})]:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def service(self, posts):
+        svc = mock.Mock()
+        svc.posts.return_value.list.return_value.execute.return_value = {"items": posts}
+        return svc
+
+    def test_first_run_records_baseline_and_sends_nothing(self):
+        with mock.patch.object(telegram_share, "telegram_call") as call:
+            self.assertEqual(telegram_share.main([], service=self.service([post_from(offer())])), 0)
+        call.assert_not_called()
+        self.assertIn("p1", json.loads(self.sent_path.read_text())["sent"])
+
+    def test_new_post_sent_once_with_blog_button(self):
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {"old": {}}}))
+        svc = self.service([post_from(offer(), "new")])
+        with mock.patch.object(telegram_share, "telegram_call", return_value={"ok": True, "result": {"message_id": 5}}) as call:
+            telegram_share.main([], service=svc)
+            telegram_share.main([], service=svc)
+        self.assertEqual(call.call_count, 1)
+        method, payload = call.call_args[0][1], call.call_args[0][2]
+        self.assertEqual(method, "sendPhoto")
+        self.assertEqual(payload["chat_id"], "@chan")
+        self.assertEqual(payload["reply_markup"]["inline_keyboard"][0][0]["url"], "https://example.blogspot.com/2026/12/x.html")
+
+    def test_photo_failure_falls_back_to_text_and_failure_not_recorded(self):
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {}}))
+        with mock.patch.object(telegram_share, "telegram_call", side_effect=[
+                {"ok": False, "description": "bad photo"}, {"ok": True, "result": {"message_id": 1}}]):
+            self.assertEqual(telegram_share.main([], service=self.service([post_from(offer(), "a")])), 0)
+        self.assertIn("a", json.loads(self.sent_path.read_text())["sent"])
+        with mock.patch.object(telegram_share, "telegram_call", return_value={"ok": False, "description": "x"}):
+            self.assertEqual(telegram_share.main([], service=self.service([post_from(offer(), "b")])), 1)
+        self.assertNotIn("b", json.loads(self.sent_path.read_text())["sent"])
+
+    def test_test_latest_sends_newest_without_recording(self):
+        posts = [post_from(offer(), "a", "2026-12-01T00:00:00Z"), post_from(offer(title="Newest"), "b", "2026-12-05T00:00:00Z")]
+        with mock.patch.dict("os.environ", {"TEST_LATEST": "1"}), \
+                mock.patch.object(telegram_share, "telegram_call", return_value={"ok": True, "result": {}}) as call:
+            self.assertEqual(telegram_share.main([], service=self.service(posts)), 0)
+        self.assertIn("Newest", call.call_args[0][2]["caption"])
+        self.assertFalse(self.sent_path.exists())
+
+    def test_disabled_does_nothing(self):
+        self.config_path.write_text(json.dumps({"telegram_enabled": False}))
+        self.assertEqual(telegram_share.main([], service=mock.Mock()), 0)
+        self.assertFalse(self.sent_path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

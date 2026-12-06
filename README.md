@@ -50,6 +50,14 @@ python scripts/build_blogger_theme.py `
 
 Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri, içerikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
 
+## İki dilli yazı ve Telegram paylaşımı
+
+- Taslaklar tek yazıda iki dillidir: üstte İngilizce bölüm (`#en`), altında Türkçe bölüm (`#tr`), en üstte EN/TR geçiş bağlantıları. İngilizce açıklama mağazanın İngilizce metnidir; mağaza Türkçe verdiyse MyMemory ile İngilizceye çevrilir, çeviri doğrulanamazsa İngilizce bölüm açıklamasız kalır.
+- `.github/workflows/telegram-share.yml` 15 dakikada bir Blogger'daki **yayındaki** yazıları okur ve henüz paylaşılmamış olanları `config.json` içindeki `telegram_chat_id` kanalına İngilizce olarak gönderir: kapak görseli, başlık, normal fiyat → FREE, platform, süre, kısa açıklama ve blog yazısına giden "🎁 Claim Free Game" butonu.
+- Gönderilen yazılar `data/telegram_sent.json` ile tekilleştirilir. İlk çalıştırma mevcut yazıları yalnızca kaydeder, kanala eski yazı atmaz.
+- Gerekli secret: `TELEGRAM_BOT_TOKEN` (BotFather). Bot, kanala "mesaj gönderme" yetkisiyle yönetici olarak eklenmelidir. Kapatmak için `telegram_enabled: false`.
+- Elle kuru çalıştırma: Actions > "Blog yazılarını Telegram'da paylaş" > Run workflow > dry_run.
+
 ## Kuru çalıştırma (dry run) ve testler
 
 > Not: Actions'taki `dry_run` düğmesi ve çalıştırma öncesi otomatik testler `.github/workflows/daily-check.yml` içinde etkindir.
