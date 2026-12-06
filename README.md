@@ -4,9 +4,9 @@ Bu paket, `freesteamkeyalma.blogspot.com` için günde iki kez resmî oyun mağa
 
 ## Şu an gerçekten desteklenen kaynaklar
 
-- **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
+- **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Prologue/oyun tanıtımı, masaüstü evcil hayvanı, idle/boyama uygulaması ve yardımcı yazılımlar elenir; ayrıca oyunun Steam'de en az `steam_min_reviews` (varsayılan 100) incelemesi olmalıdır. İnceleme sayısı yetmeyen yeni oyun kaydedilmez, eşiği geçtiğinde sonraki çalıştırmada taslak olur (`0` bu eşiği kapatır). Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
 - **Epic Games Store:** Resmî Türkiye ücretsiz oyun/promosyon servisi. Yalnızca tam oyun (DLC/demo/bundle değil), aktif ve bitiş tarihi olan, fiyatı gerçekten sıfır görünen oyunlar alınır.
-- **GOG (`gog`):** GOG sitesinin kullandığı herkese açık katalog (`catalog.gog.com`) ve ürün servisi (`api.gog.com`). Yalnızca gerçek orijinal fiyatı olup nihai fiyatı tam 0 olan (%100 indirimli) tam oyunlar alınır; zaten süresiz ücretsiz olan ürünler alınmaz. Katalog bitiş saati vermez; yazı “bitiş tarihi mağaza verisinde yok, ürün sayfasında kontrol edin” der ve Actions özetinde editör uyarısı çıkar. Bu API resmî olarak belgelenmiş bir sözleşme değildir; GOG değiştirirse kaynak not düşüp taslak üretmeden durur.
+- **GOG (`gog`):** İki resmî yol. (1) Asıl yol: gog.com ana sayfasının kullandığı bölüm servisi (`sections.gog.com`). GOG hediyeleri ana sayfada `GIVEAWAY_SECTION` bandı olarak çıkar; oyun mağaza kataloğunda normal fiyatında kalır, bu yüzden yalnızca kataloğa bakan eski kontrol hiçbir hediyeyi göremiyordu. Bu bölüm bitiş tarihini de verir; yazıda Türkiye saatiyle yazılır. (2) Yedek yol: katalogda (`catalog.gog.com`) gerçek orijinal fiyatı olup nihai fiyatı tam 0 olan (%100 indirimli) tam oyunlar. Açıklama ürün servisinden (`api.gog.com`) alınır. Bu API'ler resmî olarak belgelenmiş bir sözleşme değildir; GOG değiştirirse kaynak not düşer ve `dry_run` tanılaması hangi parçanın bozulduğunu söyler.
 
 Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Tekrarlayan çeviri uyarıları blog yazısına eklenmez; otomatik çeviri kullanıldıysa GitHub Actions çalışma özetinde taslağı yayımlamadan önce kontrol edilmesi gerektiği işaretlenir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir.
 
@@ -52,7 +52,7 @@ Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği v
 
 ## Kuru çalıştırma (dry run) ve testler
 
-> Not: Actions'taki `dry_run` düğmesi ve çalıştırma öncesi otomatik testler, `workflow-oneri/daily-check.yml` dosyası `.github/workflows/` altına uygulandıktan sonra devreye girer. Yerelde komutlar şimdiden çalışır.
+> Not: Actions'taki `dry_run` düğmesi ve çalıştırma öncesi otomatik testler `.github/workflows/daily-check.yml` içinde etkindir.
 
 Yeni bir kaynağı canlıya almadan denemek için Actions → `Ücretsiz oyunları kontrol et` → `Run workflow` ekranında **dry_run** seçeneğini işaretleyin. Bu çalıştırma Blogger'a yazmaz, çeviri servisini kullanmaz, `seen.json` dosyasını değiştirmez; bulunan teklifleri ve kaynak notlarını çalışma özetinde listeler. Yerelde: `python -m src.pipeline --dry-run`.
 

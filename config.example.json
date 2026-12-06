@@ -21,6 +21,7 @@
     "PlayStation"
   ],
   "steam_recent_release_days": 120,
+  "steam_min_reviews": 100,
   "max_posts_per_run": 3,
   "campaign_safety_hours": 2,
   "draft_only": true

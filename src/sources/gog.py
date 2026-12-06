@@ -1,13 +1,18 @@
-"""GOG: giveaways, i.e. full games discounted 100% in the public store catalog.
+"""GOG: time-limited giveaways from the official GOG store.
 
-Uses catalog.gog.com (the JSON API the GOG website itself uses; no key needed) for the
-candidate list and api.gog.com for the description. The catalog carries no giveaway end
-time, so offers are time-limited with an unknown end. Permanently free items (base price
-0) are ignored: a giveaway needs a real original price and a final price of exactly 0.
+GOG runs its giveaways ("claim it for free on the homepage") through a GIVEAWAY_SECTION on
+the gog.com homepage, served by sections.gog.com (the JSON API the homepage itself uses; no
+key needed). The giveaway game keeps its normal price in the store catalog, so the old
+catalog-only check (price 0 + discounted) never saw one: e.g. "Overclocked: A History of
+Violence" (3-5 Dec 2026) was missed. The homepage section is therefore the primary source
+and carries the end date. The catalog check is kept as a second path for the rarer
+"100% discount in the store" campaigns. api.gog.com supplies the description.
+Permanently free items (base price 0) are ignored.
 """
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlparse
@@ -15,10 +20,16 @@ from urllib.parse import urlparse
 import requests
 
 from .. import common
-from ..common import Offer, clean_store_description, is_https_url
+from ..common import Offer, clean_store_description, is_https_url, parse_date
 from .registry import Source, register
 
 GOG_CATALOG_URL = "https://catalog.gog.com/v1/catalog"
+# "2f" is the homepage ("/") page id the gog.com store itself requests.
+GOG_HOME_SECTIONS_URL = "https://sections.gog.com/v1/pages/2f"
+GOG_SECTION_URL = "https://sections.gog.com/v1/pages/2f/sections/{section_id}"
+SECTIONS_PARAMS = {"countryCode": "TR", "locale": "en-US", "currencyCode": "USD"}
+GIVEAWAY_SECTION = "GIVEAWAY_SECTION"
+SECTION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 GOG_DETAILS_URL = "https://api.gog.com/products/{product_id}"
 # Public examples of this API use locales such as en-US; tr-TR is not among them and is the
 # suspected reason a live dry run got no products (unverified: the sandbox cannot reach GOG).
@@ -76,7 +87,122 @@ def _language_support(details: dict[str, Any]) -> str:
     return "Mağaza kaynağında doğrulanmadı."
 
 
+def _details(product_id: str) -> dict[str, Any]:
+    details = common.get_json(GOG_DETAILS_URL.format(product_id=product_id),
+                              params={"expand": "description", "locale": "en-US"})
+    return details if isinstance(details, dict) else {}
+
+
+def _description(details: dict[str, Any]) -> str:
+    description_obj = details.get("description") if isinstance(details.get("description"), dict) else {}
+    return clean_store_description(description_obj.get("lead") or description_obj.get("full"))
+
+
+def _safe_image(*candidates: Any) -> str:
+    for candidate in candidates:
+        image = str(candidate or "")
+        if image.startswith("//"):
+            image = "https:" + image
+        if is_https_url(image, GOG_IMAGE_HOSTS):
+            return image
+    return ""
+
+
+def homepage_giveaways(problems: list[str] | None = None) -> list[dict[str, Any]]:
+    """GIVEAWAY_SECTION configs on the gog.com homepage: [{"product": {...}, "endDate": ...}]."""
+    def note(text: str) -> None:
+        if problems is not None:
+            problems.append(text)
+    try:
+        page = common.get_json(GOG_HOME_SECTIONS_URL, params=SECTIONS_PARAMS)
+    except (requests.RequestException, ValueError) as exc:
+        note(f"GOG ana sayfa bölümleri: {type(exc).__name__}")
+        return []
+    sections = page.get("sections") if isinstance(page, dict) else None
+    found: list[dict[str, Any]] = []
+    for section in sections if isinstance(sections, list) else []:
+        if not isinstance(section, dict) or section.get("sectionType") != GIVEAWAY_SECTION:
+            continue
+        section_id = str(section.get("sectionId") or "")
+        if not SECTION_ID_RE.match(section_id):
+            continue
+        try:
+            config = common.get_json(GOG_SECTION_URL.format(section_id=section_id), params=SECTIONS_PARAMS)
+        except (requests.RequestException, ValueError) as exc:
+            note(f"GOG hediye bölümü: {type(exc).__name__}")
+            continue
+        props = config.get("properties") if isinstance(config, dict) else None
+        if isinstance(props, dict) and isinstance(props.get("product"), dict):
+            found.append(props)
+    return found
+
+
+def _resolve_product_id(product: dict[str, Any]) -> str:
+    """Giveaway sections normally carry the product id; fall back to a catalog lookup by slug."""
+    product_id = str(product.get("id") or "")
+    if product_id.isascii() and product_id.isdigit():
+        return product_id
+    slug, title = str(product.get("slug") or ""), str(product.get("title") or "").strip()
+    if not SLUG_RE.match(slug) or not title:
+        return ""
+    try:
+        payload = common.get_json(GOG_CATALOG_URL, params={**CATALOG_BASE, "limit": 10, "query": f"like:{title}"})
+    except (requests.RequestException, ValueError):
+        return ""
+    items = payload.get("products") if isinstance(payload, dict) else None
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and item.get("slug") == slug:
+            candidate = str(item.get("id") or "")
+            return candidate if candidate.isascii() and candidate.isdigit() else ""
+    return ""
+
+
+def source_gog_homepage(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
+    now = datetime.now(timezone.utc)
+    found: list[Offer] = []
+    for props in homepage_giveaways(problems):
+        product = props["product"]
+        end = parse_date(props.get("endDate"))
+        if end is not None and end <= now:
+            continue
+        title = str(product.get("title") or "").strip()
+        product_id = _resolve_product_id(product)
+        url = product_url(product)
+        if title and common.EXCLUDED_RE.search(title):
+            continue
+        if not product_id or not title or not url:
+            problems.append(f"GOG hediyesi okunamadı ({title or 'başlıksız'}): ürün kimliği/bağlantısı yok")
+            continue
+        oid = f"gog:{product_id}"
+        if oid in seen:
+            continue
+        try:
+            details = _details(product_id)
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"GOG ürün {product_id}: {type(exc).__name__}")
+            continue
+        description = _description(details)
+        if not description:
+            problems.append(f"GOG hediyesi {title}: mağaza açıklaması okunamadı")
+            continue
+        images = details.get("images") if isinstance(details.get("images"), dict) else {}
+        image = _safe_image(product.get("coverHorizontal"), images.get("background"), images.get("logo2x"))
+        found.append(Offer(
+            oid, title, description, "GOG", url, image, _genre_names(product), "",
+            "Süreli ücretsiz kampanya (GOG hediyesi)", end,
+            "GOG resmî ana sayfa hediye kampanyası · ana sayfadaki hediye bandından alınır (GOG hesabı gerekir)",
+            language_support=_language_support(details), is_timed=True,
+        ))
+    return found
+
+
 def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
+    found = source_gog_homepage(seen, problems)
+    known = {offer.id for offer in found}
+    return found + [offer for offer in source_gog_catalog(seen, problems) if offer.id not in known]
+
+
+def source_gog_catalog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
     try:
         payload = common.get_json(GOG_CATALOG_URL, params={
             **CATALOG_BASE, "limit": 48, "price": "between:0,0", "discounted": "eq:true",
@@ -98,19 +224,14 @@ def source_gog(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
         if oid in seen or not title or not url or common.EXCLUDED_RE.search(title):
             continue
         try:
-            details = common.get_json(GOG_DETAILS_URL.format(product_id=product_id),
-                                      params={"expand": "description", "locale": "en-US"})
+            details = _details(product_id)
         except (requests.RequestException, ValueError) as exc:
             problems.append(f"GOG ürün {product_id}: {type(exc).__name__}")
             continue
-        details = details if isinstance(details, dict) else {}
-        description_obj = details.get("description") if isinstance(details.get("description"), dict) else {}
-        description = clean_store_description(description_obj.get("lead") or description_obj.get("full"))
+        description = _description(details)
         if not description:
             continue
-        image = str(product.get("coverHorizontal") or product.get("coverVertical") or "")
-        if not is_https_url(image, GOG_IMAGE_HOSTS):
-            image = ""
+        image = _safe_image(product.get("coverHorizontal") or product.get("coverVertical"))
         found.append(Offer(
             oid, title, description, "GOG", url, image, _genre_names(product), "",
             "Süreli ücretsiz kampanya (GOG hediyesi)", None,
@@ -141,6 +262,18 @@ def diagnose() -> list[str]:
     """Dry-run health check: does the live GOG API still look like what the parser expects?"""
     base_params = {**CATALOG_BASE, "limit": 5}
     out: list[str] = []
+    section_problems: list[str] = []
+    home_giveaways = homepage_giveaways(section_problems)
+    if section_problems:
+        out.append("GOG tanılama: ana sayfa bölüm servisi okunamadı (" + "; ".join(section_problems) + ")")
+    elif not home_giveaways:
+        out.append("GOG tanılama: ana sayfada hediye bölümü (GIVEAWAY_SECTION) yok: şu an ana sayfa hediyesi yok")
+    for props in home_giveaways:
+        product = props["product"]
+        end = parse_date(props.get("endDate"))
+        out.append(f"GOG tanılama: ana sayfa hediyesi: {str(product.get('title') or '?')[:80]} · "
+                   f"kimlik={_resolve_product_id(product) or 'BULUNAMADI'} · "
+                   f"bitiş={end.isoformat() if end else 'yok'} · bağlantı={product_url(product) or 'ÜRETİLEMİYOR'}")
     status, products = _probe(base_params)
     if products is None or not isinstance(products[0], dict):
         out.append(f"GOG tanılama: katalog yanıtında 'products' listesi yok ya da boş; API biçimi değişmiş olabilir ({status})")
@@ -209,7 +342,7 @@ def diagnose() -> list[str]:
     if not combined and local_giveaways:
         out.append(f"GOG tanılama: UYARI: birleşik filtre boş döndü ama indirimli listede {local_giveaways} hediye var; filtre ifadesi hediyeyi kaçırıyor")
     elif not combined and discounted_ok and free_ok:
-        out.append("GOG tanılama: iki filtre de çalışıyor ve birleşimleri boş: şu an aktif GOG hediyesi yok")
+        out.append("GOG tanılama: iki filtre de çalışıyor ve birleşimleri boş: katalogda şu an %100 indirimli oyun yok")
     elif not combined:
         out.append("GOG tanılama: filtreler doğrulanamadığı için 'hediye yok' sonucuna güvenilmemeli")
     return out

@@ -86,7 +86,26 @@ def steam_image(data: dict[str, Any]) -> str:
     return image if is_https_url(image, STEAM_IMAGE_HOSTS) else ""
 
 
-def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120) -> list[Offer]:
+# Steam's F2P feed is flooded with prologues, desktop pets, idle/clicker toys and colouring
+# apps. They are left out; a real game shows community traction (Steam reviews).
+STEAM_JUNK_RE = re.compile(
+    r"\b(prologue|first steps|first bite|playtest|desktop (?:pet|buddy|friends?)|taskbar|wallpaper|"
+    r"colou?r(?:ing)? by number|coloring|idle)\b|duvar kâğıdı",
+    re.IGNORECASE,
+)
+STEAM_EXCLUDED_GENRES = frozenset({"utilities", "yardımcı araçlar", "design & illustration", "tasarım ve illüstrasyon",
+                                   "animation & modeling", "education", "eğitim", "software training",
+                                   "audio production", "video production", "photo editing", "web publishing",
+                                   "game development"})
+
+
+def steam_review_count(data: dict[str, Any]) -> int:
+    total = (data.get("recommendations") or {}).get("total") if isinstance(data.get("recommendations"), dict) else 0
+    return total if isinstance(total, int) and total > 0 else 0
+
+
+def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120,
+                 min_reviews: int = 0) -> list[Offer]:
     try:
         page = common.get_text(STEAM_SEARCH_URL, params={"category1": "998", "sort_by": "Released_DESC", "cc": "tr", "l": "turkish"})
     except requests.RequestException as exc:
@@ -119,9 +138,14 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120)
         genres = steam_genres(data)
         if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
             continue
+        if any(g.lower() in STEAM_EXCLUDED_GENRES for g in genres):
+            continue
         title = str(data.get("name") or "").strip()
         description = clean_store_description(data.get("short_description"))
-        if not title or not description or common.EXCLUDED_RE.search(title):
+        if not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title):
+            continue
+        # Not marked as seen: a new game is re-checked on later runs and drafted once it has traction.
+        if steam_review_count(data) < min_reviews:
             continue
         requirements_obj = data.get("pc_requirements") or {}
         requirements = clean_html(requirements_obj.get("minimum") or "")
@@ -133,7 +157,8 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120)
 
 
 def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
-    return source_steam(seen, problems, int(config.get("steam_recent_release_days", 120)))
+    return source_steam(seen, problems, int(config.get("steam_recent_release_days", 120)),
+                        int(config.get("steam_min_reviews", 0)))
 
 
 register(Source("steam", "Steam", STEAM_URL_HOSTS, STEAM_IMAGE_HOSTS, fetch, order=40))
