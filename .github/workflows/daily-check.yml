@@ -2,8 +2,11 @@ name: Ücretsiz oyunları kontrol et
 
 on:
   schedule:
-    # GitHub Actions schedule uses UTC and may be delayed by platform load.
-    - cron: "0 6,18 * * *"
+    # Three checks a day. GitHub Actions schedule uses UTC and may be delayed by platform load.
+    # Türkiye saati (UTC+3): 09:00, 15:00 ve 19:30. The 16:30 UTC run comes right after
+    # Epic's weekly free game switches over (16:00 UTC on Thursdays).
+    - cron: "0 6,12 * * *"
+    - cron: "30 16 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
