@@ -121,6 +121,7 @@ class MainTests(unittest.TestCase):
         for p in [mock.patch.object(telegram_share, "SENT_PATH", self.sent_path),
                   mock.patch.object(telegram_share, "CONFIG_PATH", self.config_path),
                   mock.patch.object(pipeline, "english_description", return_value=("English text.", 0)),
+                  mock.patch.object(telegram_share, "cover_with_badge", return_value=None),
                   mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "TELEGRAM_BOT_TOKEN": "t", "DRY_RUN": "0", "TEST_LATEST": "0"})]:
             p.start()
             self.addCleanup(p.stop)
@@ -200,3 +201,34 @@ class BloggerRequestTests(unittest.TestCase):
                 return P()
         telegram_share.live_posts(Capture(), "123")
         self.assertIn("status=LIVE", captured["request"].uri)
+
+
+class StoreBadgeTests(unittest.TestCase):
+    def test_badge_is_drawn_for_known_store_only(self):
+        from PIL import Image
+        from src import store_badge
+        cover = Image.new("RGB", (460, 215), "#ffffff")
+        out = store_badge.draw_badge(cover, "Steam")
+        self.assertEqual(out.size, cover.size)
+        self.assertNotEqual(out.getpixel((20, 200)), (255, 255, 255))  # bottom-left corner changed
+        self.assertEqual(out.getpixel((440, 10)), (255, 255, 255))
+        self.assertIs(store_badge.draw_badge(cover, "Unknown Store"), cover)
+        self.assertIsNotNone(store_badge.badge_for("Prime Gaming"))
+
+    def test_badged_photo_is_uploaded_and_falls_back_to_url(self):
+        info = telegram_share.parse_post(post_from(offer()))
+        info["url"] = "https://b/x"
+        with mock.patch.object(telegram_share, "cover_with_badge", return_value=b"jpeg"), \
+                mock.patch.object(telegram_share, "telegram_call", side_effect=[
+                    {"ok": False, "description": "upload failed"}, {"ok": True, "result": {"message_id": 3}}]) as call:
+            self.assertEqual(telegram_share.send_post("t", "@c", info), (True, "3"))
+        self.assertEqual(call.call_args_list[0].kwargs.get("photo"), b"jpeg")
+        self.assertEqual(call.call_args_list[1].args[2]["photo"], info["image"])
+
+    def test_multipart_form_encodes_keyboard_as_json(self):
+        with mock.patch.object(telegram_share.requests, "post") as post:
+            post.return_value.json.return_value = {"ok": True}
+            telegram_share.telegram_call("t", "sendPhoto", {"chat_id": "@c", "reply_markup": {"a": 1}}, photo=b"x")
+        kwargs = post.call_args.kwargs
+        self.assertEqual(kwargs["data"]["reply_markup"], '{"a": 1}')
+        self.assertIn("photo", kwargs["files"])

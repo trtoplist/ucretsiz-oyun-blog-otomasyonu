@@ -24,6 +24,7 @@ from typing import Any
 import requests
 
 from .common import clean_html
+from .store_badge import cover_with_badge
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
@@ -160,10 +161,19 @@ def keyboard(url: str) -> dict[str, Any]:
     return {"inline_keyboard": [[{"text": "🎁 Claim Free Game", "url": url}]]}
 
 
-def telegram_call(token: str, method: str, payload: dict[str, Any]) -> dict[str, Any]:
-    """Call the Bot API. Errors are reported without the URL, which contains the token."""
+def telegram_call(token: str, method: str, payload: dict[str, Any],
+                  photo: bytes | None = None) -> dict[str, Any]:
+    """Call the Bot API. Errors are reported without the URL, which contains the token.
+
+    With photo, the image is uploaded as a file (multipart) instead of passing a URL.
+    """
+    url = API.format(token=token, method=method)
     try:
-        response = requests.post(API.format(token=token, method=method), json=payload, timeout=30)
+        if photo is not None:
+            form = {key: json.dumps(value) if isinstance(value, dict) else str(value) for key, value in payload.items()}
+            response = requests.post(url, data=form, files={"photo": ("cover.jpg", photo, "image/jpeg")}, timeout=60)
+        else:
+            response = requests.post(url, json=payload, timeout=30)
         data = response.json()
     except (requests.RequestException, ValueError) as exc:
         return {"ok": False, "description": f"network error {type(exc).__name__}"}
@@ -173,10 +183,15 @@ def telegram_call(token: str, method: str, payload: dict[str, Any]) -> dict[str,
 def send_post(token: str, chat_id: str, info: dict[str, str]) -> tuple[bool, str]:
     caption = build_caption(info)
     if info.get("image"):
-        result = telegram_call(token, "sendPhoto", {
-            "chat_id": chat_id, "photo": info["image"], "caption": caption,
-            "parse_mode": "HTML", "reply_markup": keyboard(info["url"]),
-        })
+        common = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML", "reply_markup": keyboard(info["url"])}
+        badged = cover_with_badge(info["image"], info.get("store", ""))
+        result = {"ok": False}
+        if badged:
+            result = telegram_call(token, "sendPhoto", common, photo=badged)
+            if not result.get("ok"):
+                print(f"Rozetli görsel gönderilemedi, orijinal görsel deneniyor: {result.get('description')}")
+        if not result.get("ok"):
+            result = telegram_call(token, "sendPhoto", {**common, "photo": info["image"]})
         if result.get("ok"):
             return True, str((result.get("result") or {}).get("message_id", ""))
         print(f"Fotoğraf gönderilemedi, metin olarak deneniyor: {result.get('description')}")
