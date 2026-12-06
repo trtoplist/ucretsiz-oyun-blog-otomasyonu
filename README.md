@@ -14,10 +14,10 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──taslak──▶  Taslaklar ──siz "Yayınla"──▶ telegram-share.yml
- (günde 3 kez)                                             (15 dakikada bir)
+ (06:00, 12:00, 19:30)                                     (15 dakikada bir)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) günde 3 kez (saatler iş akışındaki `cron` satırında, UTC olarak) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 19:30'da (`cron` satırları UTC'dir: 03:00, 09:00, 16:30) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
 3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
 
@@ -120,7 +120,7 @@ Depoda **Settings → Secrets and variables → Actions → New repository secre
 4. Aynı iş akışını dry_run olmadan çalıştırın ve **Blogger → Taslaklar**'ı kontrol edin.
 5. **Actions → Blog yazılarını Telegram'da paylaş → Run workflow** ile ilk çalıştırmayı yapın (mevcut yazıları kaydeder). Biçimi görmek için **test_latest** seçeneğiyle en yeni yazıyı kanala bir kez gönderin.
 
-Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip yayımlamak; 15 dakika içinde kanala düşer.
+Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip yayımlamak; yaklaşık 15 dakika içinde kanala düşer.
 
 ## Ayarlar (`config.json`)
 
@@ -168,7 +168,7 @@ Testler örnek mağaza yanıtları kullanır; canlı uç noktaların değişmedi
 ## Proje yapısı
 
 ```
-.github/workflows/daily-check.yml     Günde 3 kez: mağazaları tara, Blogger taslağı oluştur
+.github/workflows/daily-check.yml     06:00/12:00/19:30: mağazaları tara, Blogger taslağı oluştur
 .github/workflows/telegram-share.yml  15 dakikada bir: yayımlanan yazıları kanala gönder
 src/pipeline.py                       Tarama, filtreler, çeviri, iki dilli yazı, Blogger taslağı
 src/sources/                          Mağaza kaynakları (epic.py, steam.py, gog.py, registry.py)
