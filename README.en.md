@@ -14,10 +14,10 @@ Live example: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blog
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──draft──▶   Drafts ──you click "Publish"──▶ telegram-share.yml
- (twice a day)                                                (every 15 minutes)
+ (3 times a day)                                              (every 15 minutes)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores twice a day (06:00 and 18:00 UTC) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day (times are in the workflow's `cron` line, in UTC) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
 2. **You** review the draft in Blogger and publish it.
 3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 15 minutes and sends any post not shared yet to the channel. Drafts are never shared.
 
@@ -168,7 +168,7 @@ They use sample store responses and cannot prove the live endpoints are unchange
 ## Project layout
 
 ```
-.github/workflows/daily-check.yml     Twice a day: scan stores, create Blogger drafts
+.github/workflows/daily-check.yml     3 times a day: scan stores, create Blogger drafts
 .github/workflows/telegram-share.yml  Every 15 minutes: send published posts to the channel
 src/pipeline.py                       Scanning, filters, translation, bilingual post, Blogger draft
 src/sources/                          Store sources (epic.py, steam.py, gog.py, registry.py)

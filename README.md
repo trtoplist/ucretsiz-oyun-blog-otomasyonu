@@ -14,10 +14,10 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──taslak──▶  Taslaklar ──siz "Yayınla"──▶ telegram-share.yml
- (günde 2 kez)                                             (15 dakikada bir)
+ (günde 3 kez)                                             (15 dakikada bir)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) günde iki kez (UTC 06:00 ve 18:00, Türkiye saatiyle 09:00 ve 21:00) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) günde 3 kez (saatler iş akışındaki `cron` satırında, UTC olarak) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
 3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
 
@@ -168,7 +168,7 @@ Testler örnek mağaza yanıtları kullanır; canlı uç noktaların değişmedi
 ## Proje yapısı
 
 ```
-.github/workflows/daily-check.yml     Günde 2 kez: mağazaları tara, Blogger taslağı oluştur
+.github/workflows/daily-check.yml     Günde 3 kez: mağazaları tara, Blogger taslağı oluştur
 .github/workflows/telegram-share.yml  15 dakikada bir: yayımlanan yazıları kanala gönder
 src/pipeline.py                       Tarama, filtreler, çeviri, iki dilli yazı, Blogger taslağı
 src/sources/                          Mağaza kaynakları (epic.py, steam.py, gog.py, registry.py)
