@@ -1,0 +1,215 @@
+"""Share newly published Blogger posts to the Telegram channel (English only).
+
+Blogger has no "post published" webhook, so a scheduled GitHub Actions job calls this every
+15 minutes. It reads the blog's live posts through the Blogger API, sends each post that is not
+yet in data/telegram_sent.json to the channel as a photo with an English caption and a button to
+the blog post, and records it so it is never sent twice.
+
+The first run only records the posts that are already live and sends nothing, so the channel is
+not flooded with old posts. Data for the caption comes from the hidden .fgd-meta block that
+src/pipeline.py writes into every draft; posts without it get a shorter caption.
+"""
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import sys
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+import requests
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG_PATH = ROOT / "config.json"
+SENT_PATH = ROOT / "data" / "telegram_sent.json"
+API = "https://api.telegram.org/bot{token}/{method}"
+CAPTION_LIMIT = 1024  # Telegram limit for photo captions
+MAX_PER_RUN = 5
+LIVE_POSTS_TO_CHECK = 20
+
+
+class PostParser(HTMLParser):
+    """Collects the .fgd-meta attributes and the first image of a post body."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.meta: dict[str, str] = {}
+        self.first_image = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key: value or "" for key, value in attrs}
+        if tag == "div" and "fgd-meta" in values.get("class", "").split() and not self.meta:
+            self.meta = {key[5:]: value for key, value in values.items() if key.startswith("data-")}
+        elif tag == "img" and not self.first_image:
+            self.first_image = values.get("src", "")
+
+
+def parse_post(post: dict[str, Any]) -> dict[str, str]:
+    parser = PostParser()
+    parser.feed(str(post.get("content") or ""))
+    meta = dict(parser.meta)
+    title = meta.get("title") or re.split(r"\s+\|\s+", str(post.get("title") or ""))[0].strip()
+    image = meta.get("image") or parser.first_image
+    images = post.get("images") if isinstance(post.get("images"), list) else []
+    if not image and images and isinstance(images[0], dict):
+        image = str(images[0].get("url") or "")
+    if not re.fullmatch(r"https://[^\s\"'<>]+", image):
+        image = ""  # Telegram fetches the photo by URL: only plain https URLs
+    return {
+        "id": str(post.get("id") or ""),
+        "url": str(post.get("url") or ""),
+        "published": str(post.get("published") or ""),
+        "title": title,
+        "store": meta.get("store", ""),
+        "price": meta.get("price", ""),
+        "end": meta.get("end", ""),
+        "timed": meta.get("timed", ""),
+        "image": image,
+        "desc_en": meta.get("desc-en", ""),
+    }
+
+
+def availability(info: dict[str, str]) -> str:
+    try:
+        end = datetime.fromisoformat(info["end"]) if info.get("end") else None
+    except ValueError:
+        end = None
+    if end:
+        return "Until " + end.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
+    if info.get("timed") == "0":
+        return "Free to Play"
+    return "Limited Time"
+
+
+def build_caption(info: dict[str, str]) -> str:
+    esc = html.escape
+    store = info.get("store", "")
+    heading = f"{info['title']} ({store})" if store else info["title"]
+    lines = ["🎁 <b>100% FREE GAME ALERT</b>", "", f"🎮 <b>{esc(heading)}</b>"]
+    if info.get("price"):
+        lines.append(f"🏷️ <b>Price:</b> <s>{esc(info['price'])}</s> ➔ <b>FREE</b> (100% OFF)")
+    elif info.get("timed") == "0":
+        lines.append("🏷️ <b>Price:</b> <b>FREE</b>")
+    lines.append(f"🖥️ <b>Platform:</b> PC{', ' + esc(store) if store else ''}")
+    lines.append(f"⏳ <b>Availability:</b> {esc(availability(info))}")
+    caption = "\n".join(lines)
+    desc = re.sub(r"\s+", " ", info.get("desc_en", "")).strip()
+    if desc:
+        room = CAPTION_LIMIT - len(caption) - 40
+        if len(desc) > room:
+            desc = desc[: max(room, 0)].rsplit(" ", 1)[0].rstrip(".,;: ") + "…"
+        if desc:
+            caption += f"\n\n📝 <i>{esc(desc)}</i>"
+    return caption
+
+
+def keyboard(url: str) -> dict[str, Any]:
+    return {"inline_keyboard": [[{"text": "🎁 Claim Free Game", "url": url}]]}
+
+
+def telegram_call(token: str, method: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Call the Bot API. Errors are reported without the URL, which contains the token."""
+    try:
+        response = requests.post(API.format(token=token, method=method), json=payload, timeout=30)
+        data = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        return {"ok": False, "description": f"network error {type(exc).__name__}"}
+    return data if isinstance(data, dict) else {"ok": False, "description": "unexpected response"}
+
+
+def send_post(token: str, chat_id: str, info: dict[str, str]) -> tuple[bool, str]:
+    caption = build_caption(info)
+    if info.get("image"):
+        result = telegram_call(token, "sendPhoto", {
+            "chat_id": chat_id, "photo": info["image"], "caption": caption,
+            "parse_mode": "HTML", "reply_markup": keyboard(info["url"]),
+        })
+        if result.get("ok"):
+            return True, str((result.get("result") or {}).get("message_id", ""))
+        print(f"Fotoğraf gönderilemedi, metin olarak deneniyor: {result.get('description')}")
+    result = telegram_call(token, "sendMessage", {
+        "chat_id": chat_id, "text": caption, "parse_mode": "HTML",
+        "reply_markup": keyboard(info["url"]),
+    })
+    if result.get("ok"):
+        return True, str((result.get("result") or {}).get("message_id", ""))
+    return False, str(result.get("description") or "unknown error")
+
+
+def live_posts(service: Any, blog_id: str) -> list[dict[str, Any]]:
+    response = service.posts().list(
+        blogId=blog_id, status="live", orderBy="published", maxResults=LIVE_POSTS_TO_CHECK,
+        fetchBodies=True, fetchImages=True,
+    ).execute(num_retries=3)
+    items = response.get("items") if isinstance(response, dict) else None
+    return [item for item in (items or []) if isinstance(item, dict) and item.get("id")]
+
+
+def save_state(state: dict[str, Any]) -> None:
+    SENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SENT_PATH.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, SENT_PATH)
+
+
+def main(argv: list[str] | None = None, service: Any = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    dry_run = "--dry-run" in args or os.environ.get("DRY_RUN") == "1"
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    chat_id = str(config.get("telegram_chat_id") or "").strip()
+    if not config.get("telegram_enabled") or not chat_id:
+        print("Telegram paylaşımı kapalı (config.json: telegram_enabled / telegram_chat_id).")
+        return 0
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    blog_id = os.environ.get("BLOGGER_BLOG_ID", "").strip()
+    if not blog_id or (not token and not dry_run):
+        print("TELEGRAM_BOT_TOKEN veya BLOGGER_BLOG_ID secret eksik.", file=sys.stderr)
+        return 2
+    if service is None:
+        from .pipeline import blogger_service
+        service = blogger_service()
+    posts = live_posts(service, blog_id)
+    now = datetime.now(timezone.utc).isoformat()
+
+    if not SENT_PATH.exists():
+        state = {"initialized_at": now, "sent": {
+            str(p["id"]): {"title": str(p.get("title") or ""), "baseline": True} for p in posts}}
+        if dry_run:
+            print(f"KURU ÇALIŞTIRMA: ilk kurulum {len(posts)} eski yazıyı gönderilmiş sayardı.")
+        else:
+            save_state(state)
+            print(f"İlk kurulum: {len(posts)} yayındaki yazı gönderilmiş sayıldı; kanala eski yazı atılmadı.")
+        return 0
+
+    state = json.loads(SENT_PATH.read_text(encoding="utf-8"))
+    sent: dict[str, Any] = state.setdefault("sent", {})
+    pending = [p for p in posts if str(p["id"]) not in sent]
+    pending.sort(key=lambda p: str(p.get("published") or ""))  # oldest first, so the channel reads in order
+    failures = 0
+    for post in pending[:MAX_PER_RUN]:
+        info = parse_post(post)
+        if not re.match(r"https?://", info["url"]):
+            continue
+        info["url"] = "https://" + info["url"].split("://", 1)[1]  # Blogger may report http:// links
+        if dry_run:
+            print(f"--- {info['title']} → {info['url']}\n{build_caption(info)}\n")
+            continue
+        ok, detail = send_post(token, chat_id, info)
+        if ok:
+            sent[info["id"]] = {"title": info["title"], "url": info["url"], "sent_at": now, "message_id": detail}
+            save_state(state)  # persist after each message: a later crash must not repost it
+            print(f"Telegram'a gönderildi: {info['title']}")
+        else:
+            failures += 1
+            print(f"Telegram hatası ({info['title']}): {detail}", file=sys.stderr)
+    if not pending:
+        print("Telegram'a gönderilecek yeni blog yazısı yok.")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

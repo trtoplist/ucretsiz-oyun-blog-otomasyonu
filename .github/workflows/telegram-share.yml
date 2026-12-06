@@ -1,0 +1,75 @@
+name: Blog yazılarını Telegram'da paylaş
+
+on:
+  schedule:
+    # Every 15 minutes (UTC). Blogger has no "published" webhook, so new live posts are polled.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Kuru çalıştırma: Telegram'a göndermez, kayıt dosyasını değiştirmez; gönderilecek mesajları listeler"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-share
+  cancel-in-progress: false
+
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+    steps:
+      - name: Kaynak kodunu al
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python ortamını hazırla
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Bağımlılıkları kur (hash doğrulamalı)
+        run: pip install --require-hashes -r requirements.lock
+      - name: Yeni yayınları Telegram kanalına gönder
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: python -m src.telegram_share
+      - name: Gönderim kaydını sakla
+        # always(): a message sent before a later failure must still be recorded to avoid reposting it.
+        if: ${{ always() && env.DRY_RUN != '1' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ -f data/telegram_sent.json ] || { echo "Kayıt dosyası yok."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/telegram_sent.json
+          if git diff --cached --quiet; then
+            echo "Yeni Telegram gönderimi yok."
+            exit 0
+          fi
+          git commit -m "Update Telegram shared posts"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$AUTH"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          for attempt in 1 2 3; do
+            if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 5))
+          done
+          echo "telegram_sent.json GitHub'a gönderilemedi" >&2
+          exit 1

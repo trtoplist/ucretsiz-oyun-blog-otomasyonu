@@ -53,6 +53,18 @@ def _amount(money: Any) -> Decimal | None:
         return None
 
 
+def base_price_text(product: dict[str, Any]) -> str:
+    """Normal (pre-giveaway) price as text, e.g. "₺299.00"; "" when the catalog does not give one."""
+    price = product.get("price") if isinstance(product.get("price"), dict) else {}
+    money = price.get("baseMoney")
+    base = _amount(money)
+    if base is None or base <= 0:
+        return ""
+    currency = str((money or {}).get("currency") or "").upper()
+    symbol = {"TRY": "₺", "USD": "$", "EUR": "€"}.get(currency, f"{currency} " if currency.isalpha() else "")
+    return f"{symbol}{base:.2f}"
+
+
 def is_giveaway(product: dict[str, Any]) -> bool:
     price = product.get("price") or {}
     final, base = _amount(price.get("finalMoney")), _amount(price.get("baseMoney"))
@@ -193,6 +205,7 @@ def source_gog_homepage(seen: dict[str, Any], problems: list[str]) -> list[Offer
             "Süreli ücretsiz kampanya (GOG hediyesi)", end,
             "GOG resmî ana sayfa hediye kampanyası · ana sayfadaki hediye bandından alınır (GOG hesabı gerekir)",
             language_support=_language_support(details), is_timed=True, claim_url=GOG_HOME_URL,
+            original_price=base_price_text(product),
         ))
     return found
 
@@ -238,6 +251,7 @@ def source_gog_catalog(seen: dict[str, Any], problems: list[str]) -> list[Offer]
             "Süreli ücretsiz kampanya (GOG hediyesi)", None,
             "GOG resmî mağaza kataloğu · %100 indirim (GOG hesabı gerekir)",
             language_support=_language_support(details), is_timed=True,
+            original_price=base_price_text(product),
         ))
     return found
 

@@ -44,6 +44,10 @@ class Offer:
     # Set when the game is claimed somewhere other than its product page (GOG's homepage
     # giveaway banner: the product page keeps showing the normal price).
     claim_url: str = ""
+    # English store text for the English half of the post and for Telegram (filled by the pipeline).
+    description_en: str = ""
+    # Normal store price before the giveaway, as the store formats it (e.g. "₺299,00"); "" if unknown.
+    original_price: str = ""
 
     @property
     def timed(self) -> bool:
