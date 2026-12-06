@@ -135,3 +135,26 @@ class MainTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BloggerRequestTests(unittest.TestCase):
+    def test_list_parameters_are_valid_for_the_real_blogger_api(self):
+        # Builds the request against Blogger's bundled discovery document: invalid enum values raise TypeError.
+        from googleapiclient.discovery import build
+        service = build("blogger", "v3", developerKey="x", static_discovery=True)
+        captured = {}
+
+        class Capture:
+            def __getattr__(self, name):
+                return getattr(service, name)
+
+            def posts(self):
+                posts = service.posts()
+
+                class P:
+                    def list(self, **kw):
+                        captured["request"] = posts.list(**kw)
+                        return mock.Mock(execute=mock.Mock(return_value={"items": []}))
+                return P()
+        telegram_share.live_posts(Capture(), "123")
+        self.assertIn("status=LIVE", captured["request"].uri)
