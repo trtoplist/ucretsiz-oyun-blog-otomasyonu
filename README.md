@@ -1,128 +1,208 @@
-# Ücretsiz Oyun Blogger Taslak Otomasyonu
+# Ücretsiz Oyun Blog ve Telegram Otomasyonu
 
-Bu paket, `freesteamkeyalma.blogspot.com` için günde iki kez resmî oyun mağazalarını kontrol eder ve doğruladığı yeni oyunlar için Blogger'da **taslak** oluşturur. Otomatik yayımlama yoktur. İlk denemeden önce bu klasördeki `config.json` değerlerini inceleyin.
+🇹🇷 Türkçe · [🇬🇧 English](README.en.md)
 
-## Şu an gerçekten desteklenen kaynaklar
+Epic Games Store, Steam ve GOG'daki **ücretsiz oyunları** resmî mağaza verisinden bulur, bunlar için Blogger'da **iki dilli (İngilizce + Türkçe) taslak** yazı hazırlar ve siz yazıyı yayımladığınızda onu **Telegram kanalınızda İngilizce** olarak paylaşır. Her şey GitHub Actions üzerinde, sunucu gerektirmeden ve ücretsiz çalışır.
 
-- **Steam:** Türkiye Free-to-Play mağaza kataloğu ve Steam'in Türkçe oyun detay API'si. İlk çalıştırmada geçmiş kataloğu doldurmamak için yalnızca son 120 günde çıkmış oyunlar değerlendirilir. Prologue/oyun tanıtımı, masaüstü evcil hayvanı, idle/boyama uygulaması ve yardımcı yazılımlar elenir; ayrıca oyunun Steam'de en az `steam_min_reviews` (varsayılan 100) incelemesi olmalıdır. İnceleme sayısı yetmeyen yeni oyun kaydedilmez, eşiği geçtiğinde sonraki çalıştırmada taslak olur (`0` bu eşiği kapatır). Tür, açıklama, varsa Türkçe dil desteği ve resmî sistem gereksinimleri Steam ürün verisinden alınır.
-- **Epic Games Store:** Resmî Türkiye ücretsiz oyun/promosyon servisi. Yalnızca tam oyun (DLC/demo/bundle değil), aktif ve bitiş tarihi olan, fiyatı gerçekten sıfır görünen oyunlar alınır.
-- **GOG (`gog`):** İki resmî yol. (1) Asıl yol: gog.com ana sayfasının kullandığı bölüm servisi (`sections.gog.com`). GOG hediyeleri ana sayfada `GIVEAWAY_SECTION` bandı olarak çıkar; oyun mağaza kataloğunda normal fiyatında kalır, bu yüzden yalnızca kataloğa bakan eski kontrol hiçbir hediyeyi göremiyordu. Bu bölüm bitiş tarihini de verir; yazıda Türkiye saatiyle yazılır. (2) Yedek yol: katalogda (`catalog.gog.com`) gerçek orijinal fiyatı olup nihai fiyatı tam 0 olan (%100 indirimli) tam oyunlar. Açıklama ürün servisinden (`api.gog.com`) alınır. Bu API'ler resmî olarak belgelenmiş bir sözleşme değildir; GOG değiştirirse kaynak not düşer ve `dry_run` tanılaması hangi parçanın bozulduğunu söyler.
+Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blogspot.com/) · Telegram [t.me/freegamedealsdaily](https://t.me/freegamedealsdaily)
 
-Mağaza açıklaması Türkçe değilse sistem mağazadaki tek bir kısa açıklama paragrafının (en çok 500 bayt) dilini otomatik algılar ve MyMemory ücretsiz çeviri servisiyle Türkçeye çevirir. Sadece herkese açık mağaza metni gönderilir; parola, OAuth bilgisi, Blogger verisi veya kullanıcı bilgisi gönderilmez. Anonim kullanım sınırı günde 5.000 karakterdir; sistem bu sınırı `data/seen.json` içinde takip eder ve sınır aşılırsa taslak üretmez. Tekrarlayan çeviri uyarıları blog yazısına eklenmez; otomatik çeviri kullanıldıysa GitHub Actions çalışma özetinde taslağı yayımlamadan önce kontrol edilmesi gerektiği işaretlenir. Steam mağazası dil bilgisi sunuyorsa Türkçe desteği ayrıca gösterilir.
+## Nasıl çalışır?
 
-Diğer istenen mağazalar (Prime Gaming, itch.io, Ubisoft Connect, EA app, Humble Bundle, Fanatical, Game Pass ve PlayStation Plus) bu sürümde taranmaz; GitHub çalışma özetinde eksik kaynaklar listelenir. Bunlar için kararlı, herkese açık ve resmî bir ücretsiz-teklif verisi doğrulanamadı ya da teklif üyelik/abonelik gerektiriyor. Aşağıdaki “Yeni mağaza ekleme” bölümündeki kurallar sağlanabildiğinde eklenebilirler.
-
-## İçerik ve güvenlik davranışı
-
-- Kaynak olarak GamerPower, çekiliş/anahtar siteleri veya mağaza dışı kampanya bağlantıları kullanılmaz.
-- Tam oyun olmayan DLC, paket, demo, beta, içerik ödülü ve çekiliş ifadeleri reddedilir.
-- Süreli Epic teklifi bitiş tarihini Türkiye saatinde yazar; bitmek üzere olan fırsat taslak yapılmaz. Bitiş tarihini vermeyen mağazada (GOG) yazı süreli kampanyayı açıkça belirtir, asla “süresiz” demez ve editörün yayımlamadan önce mağazada doğrulaması istenir. Süresiz Steam F2P oyunu açıkça “Süresiz ücretsiz (oynaması ücretsiz)” diye tanımlar.
-- Üyelik şartı kaynaktan doğrulanamıyorsa üyelik gerektiren teklif otomatik yazılmaz. Bu nedenle Game Pass/Prime/PS Plus içeriği mevcut sürümde dâhil değildir.
-- Mağaza görseli yalnızca resmî mağaza görsel hostundan alınır. Görsel yoksa görsel bölümü atlanır.
-- Taslaklarda Türkçe tanıtım, mağaza bağlantısı, nasıl alınır, bilinen sistem gereksinimleri ve otomatik etiketler (mağaza, tür, ücretsiz oyun, kampanya türü) yer alır. Başlık ve kalıcı bağlantı başlığa göre hazırlanır. Mağaza görsellerine alt metin eklenir.
-- Blogger API v3, yazı düzenleyicisindeki "Arama Açıklaması" alanını desteklemiyor; `customMetaData` API'de kullanılmıyor. Bu nedenle otomasyon API üzerinden bu alanı dolduramaz. Kısa SEO açıklaması taslak gövdesinin başında ve yeni taslak oluştuğunda Actions özetinde "Blogger arama açıklaması önerisi" olarak gösterilir. Arzu edersen bu metni Blogger'daki Arama Açıklaması alanına elle kopyalayabilirsin. Google, arama sonucunda bu açıklamayı kullanmayı garanti etmez.
-- Tekilleştirme kampanya bazındadır: Epic için aynı oyunun aynı ücretsiz dönem başlangıç/bitiş tarihleri tekrar taslak olmaz; Epic oyunu daha sonra farklı tarihlerle yeniden ücretsiz verirse yeni kampanya olarak taslaklanabilir. Süresiz Steam F2P oyunları Steam App ID ile tekilleştirilir ve tekrar taslaklanmaz. Eski Epic oyun-kimliği kayıtları yeni kampanya anahtarına bir kez taşınır; geçiş sırasında mevcut kampanya tekrar yayımlanmaz.
-- Blogger'a yayımlanmadan önce çeviri metnini, dil desteği bilgisini ve mağaza koşullarını taslakta kontrol edin.
-- Her çalıştırmada en fazla 1 taslak oluşturulur; günde iki kontrol planlanır. Yeni kaynak metninde gerçek bilgi yoksa tahmin eklemeyin.
-
-## İçerik kalitesi ve SEO davranışı
-
-- Yazı gövdesi oyun adı, mağazanın doğruladığı teklif türü, varsa tür, kampanya bitişi, dil desteği ve kaynak açıklamasını kullanır. Bilinmeyen tür etiketi eklenmez; kaynakta olmayan sistem gereksinimi bölümü yazılmaz.
-- Oyun açıklaması tek paragraf olarak resmî mağazadan alınır. Türkçe değilse en çok 500 baytlık bu açıklama MyMemory ile otomatik çevrilir; başarısız veya doğrulanamayan çeviride taslak oluşturulmaz. Otomatik çeviri uyarısı yazı gövdesinde tekrarlanmaz; editör uyarısı yalnızca Actions özetinde gösterilir. Dil desteği mağaza verisinden ayrıca belirtilir.
-- Otomasyon her çalıştırmada en fazla bir taslak üretir ve hiçbir şeyi yayımlamaz. Taslakları insan incelemesinden geçirin; kısa veya tekrarlı mağaza metni, indeks garantisi vermez.
-- Blogger API Arama Açıklaması alanını doldurmadığı için her taslakta 150 karakterlik arama açıklaması önerisi Actions özetinde sunulur; Blogger düzenleyicisindeki alana elle kopyalanmalıdır. Sitemap ve URL denetimi Search Console'da ayrıca izlenmelidir.
-
-## SEO ve üretken arama (GEO)
-
-Google, yapay zekâlı arama özellikleri için ayrı bir şema veya özel bir GEO işaretlemesi istemiyor; temel SEO, taranabilirlik ve insanlar için faydalı, doğru içerik geçerli olmaya devam ediyor. Bu otomasyon yazının başına teklifi ve bitiş tarihini doğrudan özetler; ardından doğrulanmış tür, dil desteği ve resmî mağaza kaynağını verir. Kaynakta olmayan SSS, sistem bilgisi veya oyun iddiası eklemez. Bu biçim görünürlük ya da dizine eklenme garantisi vermez. [Google’ın üretken yapay zekâ arama rehberi](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide).
-
-## Blogger tema ve reklam yerleşimi
-
-`themes/gamer-seo-overrides.css` koyu oyun mağazası görünümünü, masaüstünde iki sütunlu yayın kartlarını ve mobil okunabilirliği sağlar. `scripts/build_blogger_theme.py`, Blogger XML'ine bu CSS'i ekler; mevcut `ContactForm1` gadget'ını yalnızca `/p/iletisim.html` sayfasında görünmek üzere ana içeriğe, `PageList2` ile `ReportAbuse1` gadget'larını altbilgiye taşır. Öne çıkan yayın ve popüler yayınlar ana sayfayla sınırlandırılır. Widget kimlikleri/içerikleri, AdSense kodları ve Gamekit yönlendirme gadget'ları korunur. Depoda kişiye özel tema yedeği veya oluşturulmuş tam tema XML'i tutulmaz.
-
-Tema XML'i hazırlamak için Blogger Tema ekranından yeni bir yedek indirin ve betiğe kaynak gösterin:
-
-```powershell
-python scripts/build_blogger_theme.py `
-  --source "C:\Users\<kullanıcı>\Downloads\theme-<blog-id>.xml" `
-  --output "C:\Users\<kullanıcı>\Downloads\freesteamkey-gamer-theme-preview.xml"
+```
+ Epic / Steam / GOG          Blogger                     Telegram kanalı
+ (resmî mağaza verisi)       (taslak → siz yayımlarsınız)  (İngilizce paylaşım)
+        │                           │                              ▲
+        ▼                           ▼                              │
+ daily-check.yml ──taslak──▶  Taslaklar ──siz "Yayınla"──▶ telegram-share.yml
+ (günde 2 kez)                                             (15 dakikada bir)
 ```
 
-Betik, güncel şablondaki AdSense yayıncı kodu, iki AdSense gadget kimliği ve Gamekit yönlendirme gadget'larını doğrular; gadget sayısı/kimlikleri, içerikleri veya reklam işaretleri değişirse çıktı üretmez. Bu görünüm ayarı gelir miktarını garanti etmez. Canlıya almadan önce Blogger tema önizlemesinde masaüstü/mobil görünümü, reklamların yüklenmesini, Gamekit yönlendirme görsellerini ve yazı sayfası metin düzenini kontrol edin. Tam yedeği depoya eklemeyin; doğrulanmış yedeği ve oluşturulan XML'i yerel olarak saklayın.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) günde iki kez (UTC 06:00 ve 18:00, Türkiye saatiyle 09:00 ve 21:00) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
+2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
 
-## İki dilli yazı ve Telegram paylaşımı
+Tekrarları önlemek için iki kayıt dosyası tutulur ve iş akışları bunları depoya kendileri commit'ler:
 
-- Taslaklar tek yazıda iki dillidir: üstte İngilizce bölüm (`#en`), altında Türkçe bölüm (`#tr`), en üstte EN/TR geçiş bağlantıları. İngilizce açıklama mağazanın İngilizce metnidir; mağaza Türkçe verdiyse MyMemory ile İngilizceye çevrilir, çeviri doğrulanamazsa İngilizce bölüm açıklamasız kalır.
-- `.github/workflows/telegram-share.yml` 15 dakikada bir Blogger'daki **yayındaki** yazıları okur ve henüz paylaşılmamış olanları `config.json` içindeki `telegram_chat_id` kanalına İngilizce olarak gönderir: kapak görseli, başlık, normal fiyat → FREE, platform, süre, kısa açıklama ve blog yazısına giden "🎁 Claim Free Game" butonu.
-- Gönderilen yazılar `data/telegram_sent.json` ile tekilleştirilir. İlk çalıştırma mevcut yazıları yalnızca kaydeder, kanala eski yazı atmaz.
-- Gerekli secret: `TELEGRAM_BOT_TOKEN` (BotFather). Bot, kanala "mesaj gönderme" yetkisiyle yönetici olarak eklenmelidir. Kapatmak için `telegram_enabled: false`.
-- Elle kuru çalıştırma: Actions > "Blog yazılarını Telegram'da paylaş" > Run workflow > dry_run.
+- `data/seen.json`: taslağı oluşturulmuş teklifler, günlük çeviri kullanımı ve çeviri hataları.
+- `data/telegram_sent.json`: Telegram'a gönderilmiş blog yazıları (ilk Telegram çalıştırmasında oluşur).
 
-## Kuru çalıştırma (dry run) ve testler
+## Kaynaklar
 
-> Not: Actions'taki `dry_run` düğmesi ve çalıştırma öncesi otomatik testler `.github/workflows/daily-check.yml` içinde etkindir.
+Yalnızca mağazaların kendi verisi kullanılır; GamerPower gibi aracı siteler, çekiliş veya anahtar siteleri kullanılmaz.
 
-Yeni bir kaynağı canlıya almadan denemek için Actions → `Ücretsiz oyunları kontrol et` → `Run workflow` ekranında **dry_run** seçeneğini işaretleyin. Bu çalıştırma Blogger'a yazmaz, çeviri servisini kullanmaz, `seen.json` dosyasını değiştirmez; bulunan teklifleri ve kaynak notlarını çalışma özetinde listeler. Yerelde: `python -m src.pipeline --dry-run`.
+| Kaynak | Ne alınır | Not |
+| --- | --- | --- |
+| **Epic Games Store** (`epic`) | Türkiye ücretsiz oyun/promosyon servisi | Yalnızca tam oyun (DLC/demo/paket değil), aktif, bitiş tarihi olan ve fiyatı gerçekten 0 olan teklifler. |
+| **Steam** (`steam`) | Türkiye Free-to-Play kataloğu + oyun detay API'si | Son `steam_recent_release_days` (120) günde çıkmış oyunlar. Prologue, masaüstü evcil hayvanı, idle/boyama ve yardımcı yazılımlar elenir. Oyunun en az `steam_min_reviews` (100) Steam incelemesi olmalı; eşiği sonra geçerse sonraki çalıştırmada taslak olur (`0` eşiği kapatır). |
+| **GOG** (`gog`) | gog.com ana sayfasındaki hediye bandı (`GIVEAWAY_SECTION`), yedek olarak %100 indirimli katalog oyunları | GOG hediyeleri katalogda normal fiyatta görünür, bu yüzden ana sayfa bölümü okunur. Bitiş tarihi bu bölümden alınır. |
 
-Her çalıştırmadan önce ağ gerektirmeyen birim testleri koşar (`python -m unittest discover -s tests -t .`). Testler mağaza yanıtlarının örnek verilerini kullanır; canlı uç noktaların değişmediğini kanıtlamaz, bunun için dry run kullanın.
+Bu mağaza API'leri resmî olarak belgelenmiş sözleşmeler değildir. Bir mağaza yapısını değiştirirse o kaynak çalışma özetine not düşer, diğerleri çalışmaya devam eder; `dry_run` hangi parçanın bozulduğunu gösterir.
+
+Prime Gaming, PlayStation, itch.io, Ubisoft, EA, Humble, Fanatical ve Game Pass bilerek eklenmedi: ya herkese açık resmî veri yok ya da teklif üyelik gerektiriyor.
+
+## Blog yazısı
+
+- Tek yazıda iki dil: en üstte **🇬🇧 English · 🇹🇷 Türkçe** geçiş bağlantıları, üstte İngilizce bölüm (`#en`), altında Türkçe bölüm (`#tr`).
+- Kapak görseli yalnızca mağazanın kendi görsel sunucusundan alınır, alt metni eklenir.
+- Teklif türü, bitiş tarihi (Türkiye saati), tür, dil desteği, sistem gereksinimleri (varsa), mağaza bağlantısı ve "nasıl alınır" adımları yazılır. Kaynakta olmayan bilgi eklenmez.
+- Mağaza açıklaması Türkçe değilse kısa açıklama (en çok 500 bayt) ücretsiz **MyMemory** servisiyle Türkçeye çevrilir; mağaza yalnızca Türkçe verdiyse İngilizceye çevrilir. Yalnızca herkese açık mağaza metni gönderilir. Anonim sınır günde 5.000 karakterdir ve `data/seen.json` içinde izlenir. Çevirisi 3 kez doğrulanamayan oyun atlanır.
+- Etiketler otomatik eklenir (mağaza, tür, "Ücretsiz Oyun", "Süreli Kampanya"/"Süresiz Ücretsiz").
+- Yazının içine Telegram paylaşımı için gizli bir `.fgd-meta` bloğu konur (fiyat, mağaza, bitiş tarihi, İngilizce açıklama).
+- Blogger API "Arama Açıklaması" alanını dolduramaz. 150 karakterlik öneri Actions çalışma özetinde gösterilir; isterseniz Blogger'da elle yapıştırın.
+
+## Telegram mesajı
+
+Her yayımlanan yazı kanala **yalnızca İngilizce** olarak tek mesajla gider:
+
+- Kapak görseli, üzerinde mağaza logolu rozet (Steam, Epic Games, GOG; logolar `assets/store-logos/`).
+- Başlık ve mağaza, **Price:** ~~normal fiyat~~ ➔ FREE, **Platform**, **Availability** (bitiş tarihi veya "Free to play"), kısa İngilizce açıklama.
+- Blog yazısına giden **🎁 Claim Free Game** butonu.
+
+İlk çalıştırma blogdaki mevcut yazıları yalnızca "gönderilmiş" olarak kaydeder; kanala eski yazı yağdırmaz. Çalışma başına en fazla 5 mesaj gönderilir.
+
+## Kurulum (kendi blogunuz ve kanalınız için)
+
+Gerekenler: GitHub hesabı, bir Blogger blogu, bir Google Cloud projesi, bir Telegram kanalı ve bilgisayarınızda Python 3.11+ (yalnızca OAuth belirtecini bir kez üretmek için).
+
+### 1. Depoyu kopyalayın
+
+1. Bu depoyu **Fork**'layın (veya "Use this template" / kopyalayın). Herkese açık depoda GitHub Actions ücretsizdir.
+2. Temiz başlangıç için `data/seen.json` içeriğini `{"seen": {}}` yapın ve varsa `data/telegram_sent.json` dosyasını silin. Aksi hâlde bu blogun daha önce işlediği oyunlar sizde de "görülmüş" sayılır.
+3. `config.json` dosyasını düzenleyin (aşağıdaki [Ayarlar](#ayarlar-configjson) bölümüne bakın). En az `telegram_chat_id` değerini kendi kanalınızla değiştirin.
+
+### 2. Blogger API ve OAuth
+
+1. [Google Cloud Console](https://console.cloud.google.com/)'da bir proje açın, **APIs & Services → Library** bölümünden **Blogger API v3**'ü etkinleştirin.
+2. **OAuth consent screen** ayarlayın (External; kendi Google hesabınızı test kullanıcısı olarak ekleyin).
+3. **Credentials → Create credentials → OAuth client ID → Desktop app** ile bir istemci oluşturun. Client ID ve Client secret değerlerini not edin.
+4. Bilgisayarınızda yenileme belirtecini (refresh token) üretin:
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   export GOOGLE_CLIENT_ID="..."       # Windows: $env:GOOGLE_CLIENT_ID="..."
+   export GOOGLE_CLIENT_SECRET="..."
+   python scripts/oauth_setup.py
+   ```
+
+   Tarayıcıda Google izin sayfası açılır; blogun sahibi olan hesapla izin verin. Ekrana yazılan değer `GOOGLE_REFRESH_TOKEN`'dır. Betik hiçbir şeyi diske yazmaz.
+5. **Blog kimliği (Blog ID):** Blogger panelinde adres çubuğundaki `blogID=` sonrasındaki sayıdır (ör. `https://www.blogger.com/blog/posts/1234567890123456789`).
+
+> OAuth izin ekranı "Testing" modundaysa Google yenileme belirtecini 7 gün sonra geçersiz kılabilir. Uzun süreli kullanım için izin ekranını "In production" yapın (kendi hesabınız için doğrulama gerekmez, yalnızca "doğrulanmamış uygulama" uyarısı çıkar).
+
+### 3. Telegram botu ve kanal
+
+1. Telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yazın, ad ve kullanıcı adı verin. Verilen **bot token** `TELEGRAM_BOT_TOKEN` olacaktır.
+2. Kanalınızı açın (herkese açık kanalda adres `@kanaladi` biçimindedir).
+3. Kanal → **Yöneticiler → Yönetici ekle** → botu bulun ve en az **Mesaj gönderme** yetkisi verin (düzenleme/silme isteğe bağlı).
+4. `config.json` içinde `telegram_chat_id` değerini `"@kanaladi"` yapın. Özel kanallarda `-100…` ile başlayan sayısal kimliği kullanın.
+
+### 4. GitHub secret'ları
+
+Depoda **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Nereden | Hangi iş akışı |
+| --- | --- | --- |
+| `BLOGGER_BLOG_ID` | Blogger panel adresi | ikisi de |
+| `GOOGLE_CLIENT_ID` | Google Cloud OAuth istemcisi | ikisi de |
+| `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth istemcisi | ikisi de |
+| `GOOGLE_REFRESH_TOKEN` | `scripts/oauth_setup.py` çıktısı | ikisi de |
+| `TELEGRAM_BOT_TOKEN` | @BotFather | Telegram paylaşımı |
+
+**Hiçbir belirteci, şifreyi veya secret'ı repoya, issue'ya, sohbete ya da ekran görüntüsüne koymayın.** Kod herkese açıktır; değerleri yalnızca GitHub Secrets saklar.
+
+### 5. İş akışlarını açın ve deneyin
+
+1. **Settings → Actions → General → Workflow permissions** altında **Read and write permissions** seçin (kayıt dosyalarını commit'leyebilmek için).
+2. **Actions** sekmesinde iş akışlarını etkinleştirin. Fork'larda zamanlanmış iş akışları varsayılan olarak kapalıdır.
+3. **Actions → Ücretsiz oyunları kontrol et → Run workflow → dry_run** ile kuru çalıştırma yapın: bulunan teklifler özette listelenir, hiçbir şey yazılmaz.
+4. Aynı iş akışını dry_run olmadan çalıştırın ve **Blogger → Taslaklar**'ı kontrol edin.
+5. **Actions → Blog yazılarını Telegram'da paylaş → Run workflow** ile ilk çalıştırmayı yapın (mevcut yazıları kaydeder). Biçimi görmek için **test_latest** seçeneğiyle en yeni yazıyı kanala bir kez gönderin.
+
+Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip yayımlamak; 15 dakika içinde kanala düşer.
+
+## Ayarlar (`config.json`)
+
+| Alan | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `enabled_sources` | `["epic", "gog", "steam"]` | Taranacak kaynaklar. |
+| `publishing_enabled` | `true` | `false` olursa taslak üretimi kapanır (tarama yine çalışır). |
+| `draft_only` | `true` | Güvenlik kilidi; `true` değilse program çalışmaz. Yazılar her zaman taslaktır. |
+| `max_posts_per_run` | `1` | Bir çalıştırmada en fazla kaç taslak oluşturulacağı. |
+| `campaign_safety_hours` | `2` | Bitmesine bu kadar saatten az kalan teklif taslak yapılmaz. |
+| `steam_recent_release_days` | `120` | Steam F2P oyunları için en fazla kaç gün önce çıkmış olmalı. |
+| `steam_min_reviews` | `100` | Steam F2P oyunu için en az inceleme sayısı (`0` kapatır). |
+| `timezone` | `Europe/Istanbul` | Blog yazısındaki tarihlerin saat dilimi. |
+| `telegram_enabled` | `true` | `false` olursa Telegram iş akışı hiçbir şey göndermez. |
+| `telegram_chat_id` | `@freegamedealsdaily` | Kanal adı (`@kanal`) veya sayısal kimlik. |
+
+## Elle çalıştırma seçenekleri
+
+| İş akışı | Seçenek | Ne yapar |
+| --- | --- | --- |
+| Ücretsiz oyunları kontrol et | `dry_run` | Blogger'a yazmaz, çeviri yapmaz, `seen.json`'u değiştirmez; bulunan teklifleri listeler. |
+| Blog yazılarını Telegram'da paylaş | `dry_run` | Telegram'a göndermez, kaydı değiştirmez; gidecek mesajları listeler. |
+| Blog yazılarını Telegram'da paylaş | `test_latest` | En yeni yayındaki yazıyı kanala bir kez gönderir, kayda eklemez (biçim denemesi). |
+
+Yerelde: `python -m src.pipeline --dry-run` ve `python -m src.telegram_share --dry-run` (ilgili ortam değişkenleri tanımlıyken).
+
+## Testler
+
+Her taslak çalışmasından önce ağ gerektirmeyen birim testleri koşar:
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+Testler örnek mağaza yanıtları kullanır; canlı uç noktaların değişmediğini kanıtlamaz, bunun için `dry_run` kullanın.
 
 ## Yeni mağaza ekleme
 
-1. `src/sources/<ad>.py` oluşturun, `fetch(seen, problems, config) -> list[Offer]` yazın ve dosyanın sonunda `register(Source(...))` çağırın (`src/sources/registry.py` başındaki kurallara bakın: yalnızca mağazanın kendi verisi, doğrulanmış sıfır fiyat, DLC/demo/paket yok, hata durumunda `problems`'e not düşüp boş liste döndürme).
+1. `src/sources/<ad>.py` oluşturun, `fetch(seen, problems, config) -> list[Offer]` yazın ve sonunda `register(Source(...))` çağırın. Kurallar `src/sources/registry.py` başında: yalnızca mağazanın kendi verisi, doğrulanmış sıfır fiyat, DLC/demo/paket yok, hata olursa `problems`'e not düşüp boş liste döndürmek.
 2. Modülü `src/sources/__init__.py` içinde içe aktarın.
-3. Ad değerini `config.json` içindeki `enabled_sources` listesine ekleyin.
-4. `tests/test_sources.py` içine örnek yanıtlarla test ekleyin; kuru çalıştırmayla canlı davranışı doğrulayın.
+3. Anahtarı `config.json` → `enabled_sources` listesine ekleyin.
+4. `tests/test_sources.py` içine örnek yanıtlarla test yazın; `dry_run` ile canlı davranışı doğrulayın.
+5. Telegram rozeti için `src/store_badge.py` içine mağazayı ve `assets/store-logos/` içine logosunu ekleyin (isteğe bağlı).
 
-`config.json` içindeki `publishing_enabled` yalnızca taslak üretimini açar/kapatır; gönderiler her zaman taslak olarak oluşturulur ve `draft_only` `true` değilse uygulama çalışmaz.
+## Proje yapısı
 
-## Ücretsiz çalışma
+```
+.github/workflows/daily-check.yml     Günde 2 kez: mağazaları tara, Blogger taslağı oluştur
+.github/workflows/telegram-share.yml  15 dakikada bir: yayımlanan yazıları kanala gönder
+src/pipeline.py                       Tarama, filtreler, çeviri, iki dilli yazı, Blogger taslağı
+src/sources/                          Mağaza kaynakları (epic.py, steam.py, gog.py, registry.py)
+src/telegram_share.py                 Blogger'dan yayındaki yazıları okuyup Telegram'a gönderme
+src/store_badge.py                    Kapak görseline mağaza logolu rozet ekleme
+assets/store-logos/                   Rozet logoları (kaynak ve lisans: KAYNAK.txt)
+scripts/oauth_setup.py                Blogger yenileme belirtecini bir kez üretme
+scripts/build_blogger_theme.py        Bu blogun temasına özel CSS ekleme aracı (isteğe bağlı)
+themes/gamer-seo-overrides.css        Bu blogun koyu "oyun" teması CSS'i (isteğe bağlı)
+data/                                 Tekrarı önleme kayıtları (iş akışları günceller)
+tests/                                Birim testleri
+requirements.txt / requirements.lock  Bağımlılıklar (Actions hash doğrulamalı lock dosyasını kurar)
+```
 
-GitHub Actions zamanlaması günde iki kez UTC 06:00 ve 18:00 olarak ayarlıdır (Türkiye saatiyle yaklaşık 09:00 ve 21:00). GitHub zamanlamaları gecikebilir. Herkese açık depoda kod herkese görünür; kod içinde parola veya OAuth değeri bulunmaz. Actions ücretsiz kullanımı GitHub planı ve güncel kullanım sınırlarına tabidir.
+### Blogger teması (isteğe bağlı)
 
-GitHub'da **Settings → Notifications → Actions** altında e-posta bildirimini açıp yalnızca başarısız çalışmalar seçeneğini kapatırsanız iş akışı tamamlandığında e-posta alabilirsiniz. Zamanlanmış çalışmaların bildirimi, iş akışını etkinleştiren GitHub kullanıcısına gönderilir. Her yeni taslak için ek bir e-posta servisi kullanılmaz.
+`scripts/build_blogger_theme.py`, Blogger'dan indirilen tema XML'ine `themes/gamer-seo-overrides.css` dosyasını ekler ve bazı gadget'ları yeniden yerleştirir. Bu blogun AdSense ve gadget kimliklerini doğruladığı için **başka bir temada çıktı üretmez**; kendi blogunuzda kullanacaksanız betiğin başındaki `PUBLISHER` ve `REQUIRED_AD_MARKERS` değerlerini uyarlayın veya bu iki dosyayı yok sayın. Otomasyonun geri kalanı bunlara bağlı değildir.
 
-## Kurulum
-
-1. Depoda Actions sekmesinden `Ücretsiz oyunları kontrol et` iş akışını etkinleştirin. Sistem yalnızca taslak oluşturur; otomatik yayımlamaz.
-2. `Settings → Secrets and variables → Actions` altında şu gizli değerleri tanımlayın:
-   - `BLOGGER_BLOG_ID`
-   - `GOOGLE_CLIENT_ID`
-   - `GOOGLE_CLIENT_SECRET` (istemciniz veriyorsa)
-   - `GOOGLE_REFRESH_TOKEN`
-3. Google Cloud projesinde Blogger API v3'ü açın ve Desktop OAuth istemcisi oluşturun. `scripts/oauth_setup.py` bilgisayarınızda çalışır; Google izin sayfası açılır. Üretilen yenileme belirtecini yalnızca GitHub Secret alanına yapıştırın.
-4. **Hiçbir şifre, OAuth sırrı veya belirteci repoya, issue'ya, sohbete ya da ekran görüntüsüne koymayın.** Kod herkese açık olabilir; secret değerleri Actions çalışma ortamına GitHub tarafından aktarılır.
-5. Depo → Actions → `Ücretsiz oyunları kontrol et` → `Run workflow` ile ilk çalıştırmayı elle başlatın. Özet ve Blogger → Taslaklar alanından sonucu kontrol edin.
-
-Google OAuth izin ekranı test modundaysa yenileme belirteci süre sınırına tabi olabilir. Google'ın güncel OAuth yayın ve doğrulama koşulları hesabınıza göre değişebilir. Google uygulamasını doğrulayacağınızı veya kullanıcı sayısını artıracağınızı varsaymayın.
-
-## Güvenli yerel kaynak kontrolü
-
-Blogger API erişimi olmadan kaynakları yerel olarak okuyup kontrol etmek için Python 3.11+ kurun, bağımlılıkları yükleyin ve aşağıdaki kısa betiği kullanın. Bu kontrol Blogger'a hiçbir şey yazmaz:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-@'
-from src.pipeline import fetch_offers
-offers, notes = fetch_offers({"enabled_sources": ["steam", "epic"], "steam_recent_release_days": 120}, {})
-for offer in offers:
-    print(offer.store, offer.title, offer.offer_type, offer.url)
-print("Kaynak notları:", notes)
-'@ | python -
+```bash
+python scripts/build_blogger_theme.py --source theme-<blog-id>.xml --output tema-onizleme.xml
 ```
 
 ## Sorun giderme
 
-- Bir oyunun çevirisi üst üste 3 kez doğrulanamazsa `seen.json` içine `skipped` olarak yazılır ve bir daha denenmez; böylece sıradaki oyunları engellemez. Kalıcı atlanan oyun için taslağı elle oluşturabilirsiniz.
-- “Yeni uygun oyun yok”: şu an etkin mağazalarda yeni, Türkçe metinli ve güvenlik filtrelerinden geçen teklif bulunmamış olabilir. Bu beklenen durumdur; filtreleri gevşetip doğrulanmamış teklif üretmeyin.
-- Blogger `401/403`: Secret adlarını ve Google iznini kontrol edin. Belirteci yeniden üretmeniz gerekirse yerelde tekrar oluşturun; sohbete göndermeyin.
-- `data/seen.json` kaydedilemiyor: GitHub Actions iş akışına `contents: write` izni verin veya `Settings → Actions → General → Workflow permissions` bölümündeki repo yazma iznini etkinleştirin.
-- İş akışı çalışmıyorsa Actions sekmesinde manuel olarak devre dışı olup olmadığını kontrol edin.
+- **"Yeni uygun oyun yok":** O an filtrelerden geçen yeni teklif yok; bu normaldir.
+- **Blogger 401/403 veya `invalid_grant`:** Secret adlarını kontrol edin; yenileme belirtecinin süresi dolmuş olabilir. `scripts/oauth_setup.py` ile yeniden üretip secret'ı güncelleyin.
+- **Telegram "chat not found" / "not enough rights":** `telegram_chat_id` doğru mu, bot kanalda mesaj gönderme yetkili yönetici mi kontrol edin.
+- **Yazı yayımlandı ama kanala gelmedi:** İş akışı 15 dakikada bir çalışır, GitHub zamanlamaları gecikebilir. Telegram iş akışının **ilk** çalıştırması mevcut yazıları yalnızca kaydeder. Elle denemek için `test_latest` kullanın.
+- **Kayıt dosyası commit'lenemiyor:** Workflow permissions'ı "Read and write" yapın.
+- **Zamanlanmış iş akışı çalışmıyor:** Actions sekmesinde devre dışı olup olmadığına bakın. GitHub, 60 gün işlem görmeyen depolarda zamanlanmış iş akışlarını kapatır.
+- **Bir oyunun çevirisi tutmuyor:** 3 denemeden sonra `seen.json`'da `skipped` olarak işaretlenir ve sırayı tıkamaz; isterseniz o yazıyı elle hazırlayın.
+
+GitHub'da **Settings → Notifications → Actions** altından iş akışı e-posta bildirimlerini ayarlayabilirsiniz.
 
 ## Lisans
 
-Kod MIT Lisansı ile sunulur. Mağaza adları ve görselleri kendi hak sahiplerine aittir.
-
-
-
+Kod [MIT Lisansı](LICENSE) ile sunulur. Mağaza adları, logoları ve oyun görselleri kendi hak sahiplerine aittir; logolar yalnızca oyunun hangi mağazada olduğunu belirtmek için kullanılır.
