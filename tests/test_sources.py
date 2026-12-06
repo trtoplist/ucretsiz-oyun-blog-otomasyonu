@@ -8,7 +8,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from src import common
+from src import common, pipeline
 from src.sources import epic, gog, steam
 
 
@@ -483,6 +483,26 @@ class GogHomepageGiveawayTests(unittest.TestCase):
         with mock.patch.object(common, "get_json", side_effect=giveaway_api(sections=[])):
             text = "\n".join(gog.diagnose())
         self.assertIn("ana sayfada hediye bölümü (GIVEAWAY_SECTION) yok", text)
+
+
+
+class GogClaimInstructionsTests(unittest.TestCase):
+    def test_homepage_giveaway_post_points_to_homepage_banner(self):
+        with mock.patch.object(common, "get_json", side_effect=giveaway_api()):
+            offer = gog.source_gog({}, [])[0]
+        html, _, _ = pipeline.build_content(offer, "Europe/Istanbul")
+        self.assertEqual(offer.claim_url, "https://www.gog.com/en/")
+        self.assertIn('href="https://www.gog.com/en/"', html)
+        self.assertIn("hediye bandını", html)
+        self.assertNotIn("fiyatın ücretsiz olduğunu", html)
+        self.assertIn("(GOG hediyesi)", html)
+
+    def test_catalog_offer_keeps_product_page_steps(self):
+        with mock.patch.object(common, "get_json", side_effect=giveaway_api(sections=[], catalog={"products": [gog_product()]})):
+            offer = gog.source_gog({}, [])[0]
+        html, _, _ = pipeline.build_content(offer, "Europe/Istanbul")
+        self.assertEqual(offer.claim_url, "")
+        self.assertIn("fiyatın ücretsiz olduğunu", html)
 
 
 if __name__ == "__main__":

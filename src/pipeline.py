@@ -140,7 +140,8 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
     if genre:
         labels.append(genre)
     labels.extend(["Ücretsiz Oyun", "Süreli Kampanya" if offer.timed else "Süresiz Ücretsiz"])
-    access_summary = f"{offer.title}, {offer.store} mağazasında {offer.offer_type.lower()} olarak listeleniyor."
+    offer_type = offer.offer_type[:1].lower() + offer.offer_type[1:]
+    access_summary = f"{offer.title}, {offer.store} mağazasında {offer_type} olarak listeleniyor."
     if offer.end_at:
         access_summary += f" Teklifin bitişi: {end_text}."
     facts = [f"<strong>Mağaza:</strong> {html.escape(offer.store)}"]
@@ -153,17 +154,32 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
         "<h2>Oyun hakkında</h2>",
         f"<p>{html.escape(offer.description)}</p>",
     ]
+    product_link = f'<a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">'
+    if offer.claim_url:
+        # Homepage giveaway: the product page keeps the normal price, so never tell readers to look for "free" there.
+        claim_link = f'<a href="{html.escape(offer.claim_url, quote=True)}" rel="nofollow noopener" target="_blank">'
+        verify = "Kampanya koşulları ülkeye ve hesaba göre değişebilir; hediye bandını resmî ana sayfada kontrol edin."
+        steps = (f"<ol><li>{claim_link}Resmî {html.escape(offer.store)} ana sayfasını açın</a> ve hesabınızla oturum açın.</li>"
+                 f"<li>Ana sayfadaki {html.escape(offer.title)} hediye bandını bulun ve oyunu ücretsiz almak için banttaki düğmeye tıklayın.</li>"
+                 f"<li>Oyun kütüphanenize eklenir. Ürün sayfası normal fiyatı göstermeye devam edebilir; oyunu oradan satın almayın. "
+                 f"Oyun hakkında ayrıntılar için {product_link}ürün sayfasına</a> bakabilirsiniz.</li></ol>")
+    else:
+        verify = "Kampanya koşulları ülkeye ve hesaba göre değişebilir; ücretsiz fiyatı resmî mağaza sayfasında doğrulayın."
+        steps = (f"<ol><li>{product_link}{html.escape(offer.title)} için resmî {html.escape(offer.store)} mağaza sayfasını açın</a>.</li>"
+                 "<li>Oturum açtıktan sonra fiyatın ücretsiz olduğunu ve varsa kampanya bitiş saatini kontrol edin.</li>"
+                 "<li>Mağaza ekranındaki koşulları inceleyip oyunu hesabınıza ekleyin.</li></ol>")
     parts.extend([
         "<h2>Ücretsiz erişim ve son tarih</h2>",
-        f"<p>{html.escape(end_text)} Kampanya koşulları ülkeye ve hesaba göre değişebilir; ücretsiz fiyatı resmî mağaza sayfasında doğrulayın.</p>",
+        f"<p>{html.escape(end_text)} {verify}</p>",
         "<h2>Nasıl alınır?</h2>",
-        f'<ol><li><a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">{html.escape(offer.title)} için resmî {html.escape(offer.store)} mağaza sayfasını açın</a>.</li><li>Oturum açtıktan sonra fiyatın ücretsiz olduğunu ve varsa kampanya bitiş saatini kontrol edin.</li><li>Mağaza ekranındaki koşulları inceleyip oyunu hesabınıza ekleyin.</li></ol>',
+        steps,
     ])
     if offer.requirements:
         parts.extend(["<h2>Sistem gereksinimleri</h2>", f"<p>{html.escape(offer.requirements[:2500])}</p>"])
     if offer.thumbnail:
         parts.append(f'<p><img src="{html.escape(offer.thumbnail, quote=True)}" alt="{html.escape(offer.title, quote=True)} oyun görseli" loading="lazy"></p>')
-    parts.append(f'<p>Kaynak ve güncel fiyat: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)}.</p>')
+    source_label = "Kaynak" if offer.claim_url else "Kaynak ve güncel fiyat"
+    parts.append(f'<p>{source_label}: <a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener">resmî {html.escape(offer.store)} mağaza sayfası</a>. {html.escape(offer.source_note)}.</p>')
     return "\n".join(parts), labels, "Taslak; kontrol ve onay bekliyor."
 
 

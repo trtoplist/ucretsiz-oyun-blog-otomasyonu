@@ -41,6 +41,9 @@ class Offer:
     # True for time-limited offers whose end date the store data does not provide
     # (GOG giveaways). Offers with end_at are always timed.
     is_timed: bool = False
+    # Set when the game is claimed somewhere other than its product page (GOG's homepage
+    # giveaway banner: the product page keeps showing the normal price).
+    claim_url: str = ""
 
     @property
     def timed(self) -> bool:
