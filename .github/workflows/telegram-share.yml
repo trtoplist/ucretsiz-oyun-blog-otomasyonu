@@ -16,6 +16,10 @@ on:
         description: "Örnek: blogdaki en yeni yayındaki yazıyı kanala bir kez gönderir (kayda eklemez)"
         type: boolean
         default: false
+      test_alert:
+        description: "Deneme: hata bildirimini yöneticiye özelden gönderir (kanala bir şey gitmez)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -102,13 +106,14 @@ jobs:
           exit 1
       - name: Hata olursa yöneticiye Telegram'dan haber ver
         # Private message to the admin (secret TELEGRAM_ADMIN_CHAT_ID; the admin must /start the bot once).
-        if: ${{ failure() && env.TELEGRAM_ADMIN_CHAT_ID != '' }}
+        if: ${{ (failure() || inputs.test_alert) && env.TELEGRAM_ADMIN_CHAT_ID != '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           WORKFLOW_TITLE: Telegram paylaşımı
         run: |
           set -euo pipefail
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [ "${{ inputs.test_alert && '1' || '0' }}" = "1" ] && WORKFLOW_TITLE="DENEME: $WORKFLOW_TITLE"
           text="$(printf '⚠️ %s başarısız oldu (%s).\nAyrıntılar: %s' "$WORKFLOW_TITLE" "$(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M')" "$run_url")"
           # The token goes to curl through stdin, so it is never on the command line or in the log.
           printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" \
