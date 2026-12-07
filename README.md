@@ -14,10 +14,10 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──taslak──▶  Taslaklar ──siz "Yayınla"──▶ telegram-share.yml
- (06:00, 12:00, 19:30)                                     (2 saatte bir)
+ (06:00, 12:00, 20:00)                                     (2 saatte bir)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 19:30'da mağazaları tarar (bu saatlerde Telegram iş akışı tarafından başlatılır) ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 20:00'de mağazaları tarar (bu saatlerde Telegram iş akışı tarafından başlatılır) ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
 3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 2 saatte bir (00:00, 02:00 … 22:00; cron-job.org tetikler, aşağıya bakın) blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz. Süreli bir oyunun bitmesine 24 saatten az kaldığında kanala bir kez "son şans" hatırlatması atar (paylaşımın yanıtı olarak).
 
@@ -127,10 +127,10 @@ Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip ya
 
 ### Zamanlayıcı: cron-job.org
 
-GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor. Bu yüzden Telegram iş akışını ücretsiz [cron-job.org](https://cron-job.org) 2 saatte bir ve 19:30'da başlatır; 06:00, 12:00 ve 19:30'daki çağrılar mağaza taramasını da başlatır.
+GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor. Bu yüzden Telegram iş akışını ücretsiz [cron-job.org](https://cron-job.org) 2 saatte bir başlatır; 06:00, 12:00 ve 20:00'deki çağrılar mağaza taramasını da başlatır.
 
 1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → yeni token: yalnızca bu depo, izin **Actions: Read and write**.
-2. cron-job.org'da iki iş (saat dilimi Europe/Istanbul, zamanlama "Custom"): her 2 saatte bir (dakika 0); ikincisi her gün 19:30. İkinci işi birincinin "Clone"u ile oluşturabilirsiniz.
+2. cron-job.org'da yeni iş: her 2 saatte bir (dakika 0, `0 */2 * * *`), saat dilimi Europe/Istanbul.
    - URL: `https://api.github.com/repos/<kullanıcı>/<depo>/actions/workflows/telegram-share.yml/dispatches`
    - Yöntem **POST**, gövde `{"ref":"main"}`
    - Başlıklar: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`
@@ -182,7 +182,7 @@ Testler örnek mağaza yanıtları kullanır; canlı uç noktaların değişmedi
 ## Proje yapısı
 
 ```
-.github/workflows/daily-check.yml     06:00/12:00/19:30 (Telegram iş akışı başlatır): mağazaları tara, taslak oluştur
+.github/workflows/daily-check.yml     06:00/12:00/20:00 (Telegram iş akışı başlatır): mağazaları tara, taslak oluştur
 .github/workflows/telegram-share.yml  2 saatte bir: yayımlanan yazıları kanala gönder
 src/pipeline.py                       Tarama, filtreler, çeviri, iki dilli yazı, Blogger taslağı
 src/sources/                          Mağaza kaynakları (epic.py, steam.py, gog.py, registry.py)

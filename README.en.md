@@ -14,10 +14,10 @@ Live example: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blog
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──draft──▶   Drafts ──you click "Publish"──▶ telegram-share.yml
- (06:00, 12:00, 19:30)                                        (every 2 hours)
+ (06:00, 12:00, 20:00)                                        (every 2 hours)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day, 06:00, 12:00 and 19:30 Turkey time (started by the Telegram workflow at those times) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day, 06:00, 12:00 and 20:00 Turkey time (started by the Telegram workflow at those times) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
 2. **You** review the draft in Blogger and publish it.
 3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 2 hours (00:00, 02:00 … 22:00 Turkey time; triggered by cron-job.org, see below) and sends any post not shared yet to the channel. Drafts are never shared. When a timed offer has less than 24 hours left, it posts one "last chance" reminder in the channel (as a reply to the original post).
 
@@ -127,10 +127,10 @@ From then on, all you do is review and publish the drafts in Blogger; they reach
 
 ### Scheduler: cron-job.org
 
-GitHub's own schedule can run hours late or not at all, so the free [cron-job.org](https://cron-job.org) starts the Telegram workflow every 2 hours and at 19:30; the 06:00, 12:00 and 19:30 calls also start the store scan.
+GitHub's own schedule can run hours late or not at all, so the free [cron-job.org](https://cron-job.org) starts the Telegram workflow every 2 hours; the 06:00, 12:00 and 20:00 calls also start the store scan.
 
 1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → new token: only this repository, permission **Actions: Read and write**.
-2. Two cron-job.org jobs (time zone Europe/Istanbul, schedule "Custom"): every 2 hours (minute 0); the second daily at 19:30. Create the second with "Clone".
+2. New cron-job.org job: every 2 hours (minute 0, `0 */2 * * *`), time zone Europe/Istanbul.
    - URL: `https://api.github.com/repos/<owner>/<repo>/actions/workflows/telegram-share.yml/dispatches`
    - Method **POST**, body `{"ref":"main"}`
    - Headers: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`
