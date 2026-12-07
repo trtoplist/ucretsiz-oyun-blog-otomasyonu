@@ -17,9 +17,9 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
  (06:00, 12:00, 19:30)                                     (15 dakikada bir)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 19:30'da (`cron` satırları UTC'dir: 03:00, 09:00, 16:30) mağazaları tarar ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 19:30'da mağazaları tarar (bu saatlerde Telegram iş akışı tarafından başlatılır) ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
-3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir (cron-job.org tetikler, aşağıya bakın) blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
 
 Tekrarları önlemek için iki kayıt dosyası tutulur ve iş akışları bunları depoya kendileri commit'ler:
 
@@ -122,6 +122,17 @@ Depoda **Settings → Secrets and variables → Actions → New repository secre
 
 Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip yayımlamak; yaklaşık 15 dakika içinde kanala düşer.
 
+### Zamanlayıcı: cron-job.org
+
+GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor. Bu yüzden Telegram iş akışını ücretsiz [cron-job.org](https://cron-job.org) her 15 dakikada bir başlatır; aynı iş akışı 06:00, 12:00 ve 19:30'da mağaza taramasını da başlatır. (Telegram iş akışında GitHub zamanlaması yalnızca yedek olarak durur.)
+
+1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → yeni token: yalnızca bu depo, izin **Actions: Read and write**.
+2. cron-job.org'da yeni iş: her 15 dakikada bir, saat dilimi Europe/Istanbul.
+   - URL: `https://api.github.com/repos/<kullanıcı>/<depo>/actions/workflows/telegram-share.yml/dispatches`
+   - Yöntem **POST**, gövde `{"ref":"main"}`
+   - Başlıklar: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`
+3. Başarılı istek **204** döndürür; Actions sekmesinde `workflow_dispatch` çalıştırması görünür.
+
 ## Ayarlar (`config.json`)
 
 | Alan | Varsayılan | Açıklama |
@@ -168,7 +179,7 @@ Testler örnek mağaza yanıtları kullanır; canlı uç noktaların değişmedi
 ## Proje yapısı
 
 ```
-.github/workflows/daily-check.yml     06:00/12:00/19:30: mağazaları tara, Blogger taslağı oluştur
+.github/workflows/daily-check.yml     06:00/12:00/19:30 (Telegram iş akışı başlatır): mağazaları tara, taslak oluştur
 .github/workflows/telegram-share.yml  15 dakikada bir: yayımlanan yazıları kanala gönder
 src/pipeline.py                       Tarama, filtreler, çeviri, iki dilli yazı, Blogger taslağı
 src/sources/                          Mağaza kaynakları (epic.py, steam.py, gog.py, registry.py)
@@ -196,9 +207,9 @@ python scripts/build_blogger_theme.py --source theme-<blog-id>.xml --output tema
 - **"Yeni uygun oyun yok":** O an filtrelerden geçen yeni teklif yok; bu normaldir.
 - **Blogger 401/403 veya `invalid_grant`:** Secret adlarını kontrol edin; yenileme belirtecinin süresi dolmuş olabilir. `scripts/oauth_setup.py` ile yeniden üretip secret'ı güncelleyin.
 - **Telegram "chat not found" / "not enough rights":** `telegram_chat_id` doğru mu, bot kanalda mesaj gönderme yetkili yönetici mi kontrol edin.
-- **Yazı yayımlandı ama kanala gelmedi:** İş akışı 15 dakikada bir çalışır, GitHub zamanlamaları gecikebilir. Telegram iş akışının **ilk** çalıştırması mevcut yazıları yalnızca kaydeder. Elle denemek için `test_latest` kullanın.
+- **Yazı yayımlandı ama kanala gelmedi:** İş akışı cron-job.org ile 15 dakikada bir çalışır; cron-job.org'daki işin son yanıtı 204 mü bakın. Telegram iş akışının **ilk** çalıştırması mevcut yazıları yalnızca kaydeder. Elle denemek için `test_latest` kullanın.
 - **Kayıt dosyası commit'lenemiyor:** Workflow permissions'ı "Read and write" yapın.
-- **Zamanlanmış iş akışı çalışmıyor:** Actions sekmesinde devre dışı olup olmadığına bakın. GitHub, 60 gün işlem görmeyen depolarda zamanlanmış iş akışlarını kapatır.
+- **İş akışları çalışmıyor:** cron-job.org'da işin geçmişine bakın. 401/403 token'ın süresi dolmuş ya da izni eksik demektir; yeni token oluşturup başlığı güncelleyin.
 - **Bir oyunun çevirisi tutmuyor:** 3 denemeden sonra `seen.json`'da `skipped` olarak işaretlenir ve sırayı tıkamaz; isterseniz o yazıyı elle hazırlayın.
 
 GitHub'da **Settings → Notifications → Actions** altından iş akışı e-posta bildirimlerini ayarlayabilirsiniz.

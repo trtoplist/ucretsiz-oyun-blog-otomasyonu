@@ -17,9 +17,9 @@ Live example: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blog
  (3 times a day)                                              (every 15 minutes)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day (times are in the workflow's `cron` line, in UTC) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day, 06:00, 12:00 and 19:30 Turkey time (started by the Telegram workflow at those times) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
 2. **You** review the draft in Blogger and publish it.
-3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 15 minutes and sends any post not shared yet to the channel. Drafts are never shared.
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 15 minutes (triggered by cron-job.org, see below) and sends any post not shared yet to the channel. Drafts are never shared.
 
 Two state files prevent duplicates; the workflows commit them to the repository:
 
@@ -122,6 +122,17 @@ In the repository: **Settings → Secrets and variables → Actions → New repo
 
 From then on, all you do is review and publish the drafts in Blogger; they reach the channel within about 15 minutes.
 
+### Scheduler: cron-job.org
+
+GitHub's own schedule can run hours late or not at all, so the free [cron-job.org](https://cron-job.org) starts the Telegram workflow every 15 minutes, and that workflow starts the store scan at 06:00, 12:00 and 19:30. (The GitHub schedule in the Telegram workflow stays only as a backup.)
+
+1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → new token: only this repository, permission **Actions: Read and write**.
+2. New cron-job.org job: every 15 minutes, time zone Europe/Istanbul.
+   - URL: `https://api.github.com/repos/<owner>/<repo>/actions/workflows/telegram-share.yml/dispatches`
+   - Method **POST**, body `{"ref":"main"}`
+   - Headers: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`
+3. A successful request returns **204** and a `workflow_dispatch` run appears in the Actions tab.
+
 ## Settings (`config.json`)
 
 | Key | Default | Meaning |
@@ -192,7 +203,7 @@ requirements.txt / requirements.lock  Dependencies (Actions installs the hash-pi
 - **"No new eligible game":** nothing new passes the filters right now; that is normal.
 - **Blogger 401/403 or `invalid_grant`:** check the secret names; the refresh token may have expired. Create a new one with `scripts/oauth_setup.py` and update the secret.
 - **Telegram "chat not found" / "not enough rights":** check `telegram_chat_id` and that the bot is a channel admin allowed to post.
-- **Post published but not in the channel:** the workflow runs every 15 minutes and GitHub schedules can be delayed. The **first** Telegram run only records existing posts. Use `test_latest` to try it manually.
+- **Post published but not in the channel:** the workflow runs every 15 minutes via cron-job.org; check that the job's last response is 204. The **first** Telegram run only records existing posts. Use `test_latest` to try it manually.
 - **State file cannot be committed:** set Workflow permissions to "Read and write".
 - **Scheduled workflow does not run:** check it is not disabled in the Actions tab. GitHub disables schedules in repositories with no activity for 60 days.
 - **A game's translation keeps failing:** after 3 attempts it is marked `skipped` in `seen.json` so it does not block the queue; write that post by hand if you like.
