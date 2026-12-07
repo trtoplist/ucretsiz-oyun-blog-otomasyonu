@@ -58,6 +58,8 @@ Prime Gaming, PlayStation, itch.io, Ubisoft, EA, Humble, Fanatical ve Game Pass 
 
 - Secret `FACEBOOK_PAGE_TOKEN`: o sayfanın süresiz **Page access token**'ı (Meta geliştirici uygulaması, `pages_manage_posts` + `pages_read_engagement` izinleri).
 - Güvenlik: her çalıştırmada belirtecin hangi sayfaya ait olduğu Facebook'a sorulur; `facebook_page_id` ile aynı değilse hiçbir şey paylaşılmaz. Başka sayfa veya gruba yazacak kod yoktur.
+- Secret `FACEBOOK_APP_SECRET` (önerilir): Meta uygulamasının App Secret'ı. Uygulamada **Require App Secret** açıkken her istek `appsecret_proof` taşır; token sızsa bile tek başına paylaşım yapılamaz.
+- İş akışları yalnızca `workflow_dispatch` ile başlar (yazma yetkisi gerekir); fork PR'ları secret'lara ulaşamaz. Bir test bunu korur.
 - Secret yoksa ya da `facebook_enabled` `false` ise adım sessizce atlanır; Telegram etkilenmez.
 - İlk çalıştırma eski yazıları yalnızca `data/facebook_sent.json` dosyasına kaydeder. Biçimi görmek için iş akışını **facebook_test_latest** ile çalıştırın (en yeni yazı yalnızca Facebook'a bir kez gider).
 
