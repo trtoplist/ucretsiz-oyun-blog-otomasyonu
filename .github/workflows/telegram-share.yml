@@ -1,4 +1,4 @@
-name: Blog yazılarını Telegram'da paylaş
+name: Blog yazılarını Telegram ve Facebook'ta paylaş
 
 # Trigger: cron-job.org calls the workflow_dispatch API every 2 hours (00:00, 02:00, ... 22:00
 # Türkiye saati), because GitHub's own schedule ran hours late or skipped runs.
@@ -12,6 +12,10 @@ on:
         default: false
       test_latest:
         description: "Örnek: blogdaki en yeni yayındaki yazıyı kanala bir kez gönderir (kayda eklemez)"
+        type: boolean
+        default: false
+      facebook_test_latest:
+        description: "Facebook örneği: en yeni yayındaki yazıyı yalnızca Facebook sayfasında bir kez paylaşır (Telegram'a gitmez, kayda eklemez)"
         type: boolean
         default: false
       test_alert:
@@ -34,11 +38,12 @@ jobs:
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
       TEST_LATEST: ${{ inputs.test_latest && '1' || '0' }}
+      FACEBOOK_TEST_LATEST: ${{ inputs.facebook_test_latest && '1' || '0' }}
       TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
     steps:
       - name: Mağaza taraması saatiyse taramayı başlat
         # The 06:00, 12:00 and 20:00 calls also start the store scan (5-minute window).
-        if: ${{ github.event_name == 'workflow_dispatch' && env.DRY_RUN != '1' && env.TEST_LATEST != '1' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && env.DRY_RUN != '1' && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,6 +71,7 @@ jobs:
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
       - name: Yeni yayınları Telegram kanalına gönder
+        if: ${{ env.FACEBOOK_TEST_LATEST != '1' }}
         env:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -73,22 +79,35 @@ jobs:
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: python -m src.telegram_share
+      - name: Yeni yayınları Facebook sayfasında paylaş
+        # Only the Page in config.json (facebook_page_id); the code checks the token belongs to it.
+        # Runs even if the Telegram step failed, so one channel's problem never blocks the other.
+        if: ${{ !cancelled() && env.TEST_LATEST != '1' }}
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+        run: python -m src.facebook_share
       - name: Gönderim kaydını sakla
         # always(): a message sent before a later failure must still be recorded to avoid reposting it.
-        if: ${{ always() && env.DRY_RUN != '1' && env.TEST_LATEST != '1' }}
+        if: ${{ always() && env.DRY_RUN != '1' && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [ -f data/telegram_sent.json ] || { echo "Kayıt dosyası yok."; exit 0; }
+          files=""
+          for f in data/telegram_sent.json data/facebook_sent.json; do [ -f "$f" ] && files="$files $f"; done
+          [ -n "$files" ] || { echo "Kayıt dosyası yok."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/telegram_sent.json
+          git add $files
           if git diff --cached --quiet; then
-            echo "Yeni Telegram gönderimi yok."
+            echo "Yeni Telegram/Facebook gönderimi yok."
             exit 0
           fi
-          git commit -m "Update Telegram shared posts"
+          git commit -m "Update Telegram/Facebook shared posts"
           AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
           echo "::add-mask::$AUTH"
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
@@ -99,14 +118,14 @@ jobs:
             git rebase --abort 2>/dev/null || true
             sleep $((attempt * 5))
           done
-          echo "telegram_sent.json GitHub'a gönderilemedi" >&2
+          echo "Gönderim kaydı GitHub'a gönderilemedi" >&2
           exit 1
       - name: Hata olursa yöneticiye Telegram'dan haber ver
         # Private message to the admin (secret TELEGRAM_ADMIN_CHAT_ID; the admin must /start the bot once).
         if: ${{ (failure() || inputs.test_alert) && env.TELEGRAM_ADMIN_CHAT_ID != '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          WORKFLOW_TITLE: Telegram paylaşımı
+          WORKFLOW_TITLE: Telegram/Facebook paylaşımı
         run: |
           set -euo pipefail
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

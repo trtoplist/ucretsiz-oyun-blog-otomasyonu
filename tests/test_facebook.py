@@ -1,0 +1,115 @@
+import json
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+from src import facebook_share
+from tests.test_telegram import offer, post_from
+
+PAGE = "123456"
+
+
+class MessageTests(unittest.TestCase):
+    def test_turkish_message_with_price_end_link_and_hashtags(self):
+        end = datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)
+        info = facebook_share.parse_post(post_from(offer(original_price="₺299,00", end_at=end)))
+        info["url"] = "https://example.blogspot.com/x.html"
+        msg = facebook_share.build_message(info)
+        self.assertTrue(msg.startswith("🚨 BEDAVA OYUN ALARMI! 🚨"))
+        self.assertIn("🎮 Die Young şu an GOG'da tamamen ÜCRETSİZ!", msg)
+        self.assertIn("Normal fiyatı ₺299,00, bugün 0 ₺ 🔥", msg)
+        self.assertIn("⏰ Son gün: 10 Aralık 2026, 19:00 (TR saati)", msg)
+        self.assertIn("👉 Nasıl alınır: https://example.blogspot.com/x.html", msg)
+        self.assertIn("#BedavaOyun #ÜcretsizOyun #GOG #PCOyun #OyunFırsatı #DieYoung", msg)
+
+    def test_store_suffixes_and_free_to_play(self):
+        info = facebook_share.parse_post(post_from(offer(store="Epic Games", is_timed=False)))
+        info["timed"] = "0"
+        msg = facebook_share.build_message(info)
+        self.assertIn("Epic Games'te tamamen", msg)
+        self.assertIn("Süresiz ücretsiz", msg)
+        self.assertIn("#EpicGames", msg)
+        self.assertEqual(facebook_share.game_hashtag("Half-Life 2: Deathmatch"), "#HalfLife2Deathmatch")
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.sent_path, self.config_path = root / "data" / "facebook_sent.json", root / "config.json"
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE}), encoding="utf-8")
+        for p in [mock.patch.object(facebook_share, "SENT_PATH", self.sent_path),
+                  mock.patch.object(facebook_share, "CONFIG_PATH", self.config_path),
+                  mock.patch.object(facebook_share, "cover_with_badge", return_value=b"jpg"),
+                  mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "FACEBOOK_PAGE_TOKEN": "t",
+                                                 "DRY_RUN": "0", "FACEBOOK_TEST_LATEST": "0"})]:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def service(self, posts):
+        svc = mock.Mock()
+        svc.posts.return_value.list.return_value.execute.return_value = {"items": posts}
+        return svc
+
+    def graph(self, *results, me=PAGE):
+        responses = [{"id": me, "name": "Sayfa"}, *results]
+        return mock.patch.object(facebook_share, "graph_call", side_effect=responses)
+
+    def test_token_for_another_page_stops_everything(self):
+        with self.graph(me="999") as call:
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
+        self.assertEqual(call.call_count, 1)  # only the identity check, no post
+        self.assertFalse(self.sent_path.exists())
+
+    def test_first_run_baseline_then_new_post_as_photo_to_configured_page(self):
+        with self.graph() as call:
+            facebook_share.main([], service=self.service([post_from(offer())]))
+        self.assertEqual(call.call_count, 1)
+        with self.graph({"id": "ph", "post_id": f"{PAGE}_9"}) as call:
+            self.assertEqual(facebook_share.main([], service=self.service(
+                [post_from(offer()), post_from(offer(title="New Game"), "p2", "2026-12-07T10:00:00Z")])), 0)
+        method, path, _, data = call.call_args_list[1][0][:4]
+        self.assertEqual((method, path), ("POST", f"{PAGE}/photos"))
+        self.assertEqual(call.call_args_list[1][1]["photo"], b"jpg")
+        self.assertIn("New Game", data["message"])
+        record = json.loads(self.sent_path.read_text())["sent"]["p2"]
+        self.assertEqual(record["post_id"], f"{PAGE}_9")
+        with self.graph() as call:
+            facebook_share.main([], service=self.service([post_from(offer(title="New Game"), "p2")]))
+        self.assertEqual(call.call_count, 1)  # not posted twice
+
+    def test_failure_is_not_recorded(self):
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {}}))
+        err = {"error": {"message": "x", "code": 200}}
+        with self.graph(err, err, err):
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
+        self.assertNotIn("p1", json.loads(self.sent_path.read_text())["sent"])
+
+    def test_last_chance_once(self):
+        now = datetime.now(timezone.utc)
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {"r": {"title": "Die Young", "url": "https://e.com/x.html",
+                                                              "sent_at": (now - timedelta(hours=30)).isoformat()}}}))
+        svc = self.service([post_from(offer(end_at=now + timedelta(hours=5)), "r")])
+        with self.graph({"id": f"{PAGE}_3"}) as call:
+            self.assertEqual(facebook_share.main([], service=svc), 0)
+        self.assertEqual(call.call_args_list[1][0][1], f"{PAGE}/feed")
+        self.assertIn("SON ŞANS", call.call_args_list[1][0][3]["message"])
+        with self.graph() as call:
+            facebook_share.main([], service=svc)
+        self.assertEqual(call.call_count, 1)
+
+    def test_missing_token_or_disabled_is_skipped_quietly(self):
+        with mock.patch.dict("os.environ", {"FACEBOOK_PAGE_TOKEN": ""}), self.graph() as call:
+            self.assertEqual(facebook_share.main([], service=mock.Mock()), 0)
+        call.assert_not_called()
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": ""}))
+        self.assertEqual(facebook_share.main([], service=mock.Mock()), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
