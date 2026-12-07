@@ -1,7 +1,7 @@
 """Share newly published Blogger posts to the Telegram channel (English only).
 
-Blogger has no "post published" webhook, so the workflow (started from cron-job.org every 2 hours
-and at 19:30 Türkiye saati) polls the blog. It reads the blog's live posts through the Blogger API, sends each post that is not
+Blogger has no "post published" webhook, so the workflow (started from cron-job.org every 2 hours)
+polls the blog. It reads the blog's live posts through the Blogger API, sends each post that is not
 yet in data/telegram_sent.json to the channel as a photo with an English caption and a button to
 the blog post, and records it so it is never sent twice.
 
