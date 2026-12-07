@@ -111,5 +111,23 @@ class MainTests(unittest.TestCase):
         self.assertEqual(facebook_share.main([], service=mock.Mock()), 0)
 
 
+class SecurityTests(unittest.TestCase):
+    def test_appsecret_proof_added_only_with_secret(self):
+        with mock.patch.dict("os.environ", {"FACEBOOK_APP_SECRET": ""}):
+            self.assertEqual(facebook_share.auth_params("tok"), {"access_token": "tok"})
+        with mock.patch.dict("os.environ", {"FACEBOOK_APP_SECRET": "sec"}):
+            proof = facebook_share.auth_params("tok")["appsecret_proof"]
+        import hashlib, hmac
+        self.assertEqual(proof, hmac.new(b"sec", b"tok", hashlib.sha256).hexdigest())
+
+    def test_workflows_cannot_be_started_by_outsiders(self):
+        # Only manual/API dispatch (needs write access). No pull_request/issue/fork triggers that could reach secrets.
+        import re
+        for path in Path(__file__).resolve().parents[1].joinpath(".github", "workflows").glob("*.yml"):
+            block = re.search(r"^on:\n((?:[ #].*\n|\n)*)", path.read_text(encoding="utf-8"), re.M).group(1)
+            triggers = set(re.findall(r"^  ([a-z_]+):", block, re.M))
+            self.assertEqual(triggers, {"workflow_dispatch"}, path.name)
+
+
 if __name__ == "__main__":
     unittest.main()

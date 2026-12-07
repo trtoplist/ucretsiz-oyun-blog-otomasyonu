@@ -7,12 +7,16 @@ the blog's live posts, and posts each one not yet in data/facebook_sent.json to 
 Safety: the only Page this code ever writes to is config.json's facebook_page_id. The token in the
 FACEBOOK_PAGE_TOKEN secret is a Page access token; before posting, the code asks Facebook which Page
 the token belongs to and stops if it is not exactly that Page. No other Page or group is touched.
+With the FACEBOOK_APP_SECRET secret set (and "Require App Secret" on in the Meta app), every call
+also carries appsecret_proof, so a leaked Page token alone cannot be used to post.
 
 The first run only records the posts that are already live, so the Page is not flooded with old
 posts. A shared timed offer that ends within 24 hours gets one "son şans" post.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -30,7 +34,7 @@ from .telegram_share import end_time, live_posts, parse_post
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SENT_PATH = ROOT / "data" / "facebook_sent.json"
-GRAPH = "https://graph.facebook.com/v26.0"
+GRAPH = "https://graph.facebook.com/v27.0"
 MAX_PER_RUN = 3
 REMINDER_WINDOW = timedelta(hours=24)
 REMINDER_MIN_AGE = timedelta(hours=6)
@@ -105,16 +109,25 @@ def build_reminder(info: dict[str, str], now: datetime) -> str:
     ])
 
 
+def auth_params(token: str) -> dict[str, str]:
+    """access_token, plus appsecret_proof when the app secret is configured."""
+    params = {"access_token": token}
+    secret = os.environ.get("FACEBOOK_APP_SECRET", "").strip()
+    if secret:
+        params["appsecret_proof"] = hmac.new(secret.encode(), token.encode(), hashlib.sha256).hexdigest()
+    return params
+
+
 def graph_call(method: str, path: str, token: str, data: dict[str, Any] | None = None,
                photo: bytes | None = None) -> dict[str, Any]:
-    """Call the Graph API. The token goes in the form body, never in a logged URL."""
+    """Call the Graph API. Errors are reported without the request, which holds the token."""
     url = f"{GRAPH}/{path}"
     try:
         if method == "GET":
-            response = requests.get(url, params={**(data or {}), "access_token": token}, timeout=30)
+            response = requests.get(url, params={**(data or {}), **auth_params(token)}, timeout=30)
         else:
             files = {"source": ("cover.jpg", photo, "image/jpeg")} if photo is not None else None
-            response = requests.post(url, data={**(data or {}), "access_token": token}, files=files, timeout=90)
+            response = requests.post(url, data={**(data or {}), **auth_params(token)}, files=files, timeout=90)
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
         return {"error": {"message": f"network error {type(exc).__name__}"}}
