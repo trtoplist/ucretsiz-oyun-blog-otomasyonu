@@ -6,7 +6,8 @@ yet in data/telegram_sent.json to the channel as a photo with an English caption
 the blog post, and records it so it is never sent twice.
 
 The first run only records the posts that are already live and sends nothing, so the channel is
-not flooded with old posts. Data for the caption comes from the hidden .fgd-meta block that
+not flooded with old posts. A shared offer that ends within 24 hours gets one "last chance"
+reply in the channel. Data for the caption comes from the hidden .fgd-meta block that
 src/pipeline.py writes into every draft; posts without it get a shorter caption.
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,8 @@ API = "https://api.telegram.org/bot{token}/{method}"
 CAPTION_LIMIT = 1024  # Telegram limit for photo captions
 MAX_PER_RUN = 5
 LIVE_POSTS_TO_CHECK = 20
+REMINDER_WINDOW = timedelta(hours=24)  # "last chance" post when this little time is left
+REMINDER_MIN_AGE = timedelta(hours=6)  # never right after the post itself was shared
 
 
 class PostParser(HTMLParser):
@@ -124,10 +127,7 @@ def ensure_english_description(info: dict[str, str]) -> None:
 
 
 def availability(info: dict[str, str]) -> str:
-    try:
-        end = datetime.fromisoformat(info["end"]) if info.get("end") else None
-    except ValueError:
-        end = None
+    end = end_time(info)
     if end:
         return "Until " + end.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
     if info.get("timed") == "0":
@@ -204,6 +204,71 @@ def send_post(token: str, chat_id: str, info: dict[str, str]) -> tuple[bool, str
     return False, str(result.get("description") or "unknown error")
 
 
+def end_time(info: dict[str, str]) -> datetime | None:
+    try:
+        end = datetime.fromisoformat(info["end"]) if info.get("end") else None
+    except ValueError:
+        return None
+    if end is not None and end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
+    return end
+
+
+def build_reminder(info: dict[str, str], now: datetime) -> str:
+    end = end_time(info)
+    assert end is not None
+    store = info.get("store", "")
+    heading = f"{info['title']} ({store})" if store else info["title"]
+    hours = max(1, int((end - now).total_seconds() // 3600))
+    left = "less than 1 hour" if end - now < timedelta(hours=1) else f"about {hours} hour{'s' if hours != 1 else ''}"
+    return "\n".join([
+        "⏰ <b>LAST CHANCE: FREE GAME ENDING SOON</b>",
+        "",
+        f"🎮 <b>{html.escape(heading)}</b>",
+        f"⌛ Free until <b>{end.astimezone(timezone.utc).strftime('%d %b %Y, %H:%M UTC')}</b> ({left} left).",
+        "",
+        "Claim it now and keep it forever 👇",
+    ])
+
+
+def send_reminders(token: str, chat_id: str, posts: list[dict[str, Any]], sent: dict[str, Any],
+                   state: dict[str, Any], now: datetime, dry_run: bool) -> int:
+    """Post one "last chance" message for shared timed offers that end within REMINDER_WINDOW."""
+    failures = 0
+    for post in posts:
+        record = sent.get(str(post["id"]))
+        if not isinstance(record, dict) or record.get("baseline") or record.get("reminded_at"):
+            continue
+        try:
+            shared_at = datetime.fromisoformat(str(record.get("sent_at") or ""))
+        except ValueError:
+            continue
+        if now - shared_at < REMINDER_MIN_AGE:
+            continue
+        info = parse_post(post)
+        end = end_time(info)
+        if end is None or not (now < end <= now + REMINDER_WINDOW):
+            continue
+        url = str(record.get("url") or "") or "https://" + info["url"].split("://", 1)[-1]
+        text = build_reminder(info, now)
+        if dry_run:
+            print(f"--- SON GÜN: {info['title']}\n{text}\n")
+            continue
+        payload: dict[str, Any] = {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+                                   "reply_markup": keyboard(url)}
+        if str(record.get("message_id") or "").isdigit():
+            payload["reply_parameters"] = {"message_id": int(record["message_id"]), "allow_sending_without_reply": True}
+        result = telegram_call(token, "sendMessage", payload)
+        if result.get("ok"):
+            record["reminded_at"] = now.isoformat()
+            save_state(state)
+            print(f"Son gün hatırlatması gönderildi: {info['title']}")
+        else:
+            failures += 1
+            print(f"Son gün hatırlatması gönderilemedi ({info['title']}): {result.get('description')}", file=sys.stderr)
+    return failures
+
+
 def live_posts(service: Any, blog_id: str) -> list[dict[str, Any]]:
     response = service.posts().list(
         blogId=blog_id, status="LIVE", orderBy="PUBLISHED", maxResults=LIVE_POSTS_TO_CHECK,
@@ -237,7 +302,8 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         from .pipeline import blogger_service
         service = blogger_service()
     posts = live_posts(service, blog_id)
-    now = datetime.now(timezone.utc).isoformat()
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
 
     if os.environ.get("TEST_LATEST") == "1":
         # Manual format check: send the newest live post once, without touching the sent list.
@@ -289,6 +355,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
             print(f"Telegram hatası ({info['title']}): {detail}", file=sys.stderr)
     if not pending:
         print("Telegram'a gönderilecek yeni blog yazısı yok.")
+    failures += send_reminders(token, chat_id, posts, sent, state, now_dt, dry_run)
     return 1 if failures else 0
 
 

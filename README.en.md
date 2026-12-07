@@ -19,7 +19,9 @@ Live example: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blog
 
 1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day, 06:00, 12:00 and 19:30 Turkey time (started by the Telegram workflow at those times) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
 2. **You** review the draft in Blogger and publish it.
-3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 15 minutes (triggered by cron-job.org, see below) and sends any post not shared yet to the channel. Drafts are never shared.
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 15 minutes (triggered by cron-job.org, see below) and sends any post not shared yet to the channel. Drafts are never shared. When a timed offer has less than 24 hours left, it posts one "last chance" reminder in the channel (as a reply to the original post).
+
+If a workflow fails, the bot sends a private message with the run link to the user in the `TELEGRAM_ADMIN_CHAT_ID` secret (that user must send `/start` to the bot once).
 
 Two state files prevent duplicates; the workflows commit them to the repository:
 
@@ -109,6 +111,7 @@ In the repository: **Settings → Secrets and variables → Actions → New repo
 | `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth client | both workflows |
 | `GOOGLE_REFRESH_TOKEN` | output of `scripts/oauth_setup.py` | both workflows |
 | `TELEGRAM_BOT_TOKEN` | @BotFather | Telegram sharing |
+| `TELEGRAM_ADMIN_CHAT_ID` | Your own Telegram user id (a number) | Optional: failure alerts |
 
 **Never put a token, password or secret in the repository, an issue, a chat or a screenshot.** The code is public; only GitHub Secrets hold the values.
 
