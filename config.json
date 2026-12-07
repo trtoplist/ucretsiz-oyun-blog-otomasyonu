@@ -12,5 +12,7 @@
   "campaign_safety_hours": 2,
   "draft_only": true,
   "telegram_enabled": true,
-  "telegram_chat_id": "@freegamedealsdaily"
+  "telegram_chat_id": "@freegamedealsdaily",
+  "facebook_enabled": true,
+  "facebook_page_id": ""
 }

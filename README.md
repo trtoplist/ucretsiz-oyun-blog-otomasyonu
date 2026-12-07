@@ -52,6 +52,15 @@ Prime Gaming, PlayStation, itch.io, Ubisoft, EA, Humble, Fanatical ve Game Pass 
 - Yazının içine Telegram paylaşımı için gizli bir `.fgd-meta` bloğu konur (fiyat, mağaza, bitiş tarihi, İngilizce açıklama).
 - Blogger API "Arama Açıklaması" alanını dolduramaz. 150 karakterlik öneri Actions çalışma özetinde gösterilir; isterseniz Blogger'da elle yapıştırın.
 
+## Facebook sayfası (Türkçe)
+
+`src/facebook_share.py`, Telegram ile aynı iş akışında (2 saatte bir) yeni yayımlanan yazıları **yalnızca** `config.json` içindeki `facebook_page_id` sayfasında Türkçe paylaşır: mağaza rozetli kapak görseli, fiyat, son gün, blog bağlantısı ve hashtag'ler (#BedavaOyun #ÜcretsizOyun #Steam …). Bitişe 24 saatten az kalan oyun için bir kez "son şans" gönderisi atılır.
+
+- Secret `FACEBOOK_PAGE_TOKEN`: o sayfanın süresiz **Page access token**'ı (Meta geliştirici uygulaması, `pages_manage_posts` + `pages_read_engagement` izinleri).
+- Güvenlik: her çalıştırmada belirtecin hangi sayfaya ait olduğu Facebook'a sorulur; `facebook_page_id` ile aynı değilse hiçbir şey paylaşılmaz. Başka sayfa veya gruba yazacak kod yoktur.
+- Secret yoksa ya da `facebook_enabled` `false` ise adım sessizce atlanır; Telegram etkilenmez.
+- İlk çalıştırma eski yazıları yalnızca `data/facebook_sent.json` dosyasına kaydeder. Biçimi görmek için iş akışını **facebook_test_latest** ile çalıştırın (en yeni yazı yalnızca Facebook'a bir kez gider).
+
 ## Telegram mesajı
 
 Her yayımlanan yazı kanala **yalnızca İngilizce** olarak tek mesajla gider:
