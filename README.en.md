@@ -14,12 +14,12 @@ Live example: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blog
         │                           │                              ▲
         ▼                           ▼                              │
  daily-check.yml ──draft──▶   Drafts ──you click "Publish"──▶ telegram-share.yml
- (3 times a day)                                              (every 15 minutes)
+ (06:00, 12:00, 19:30)                                        (06:10, 12:10, 19:40)
 ```
 
 1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) scans the stores 3 times a day, 06:00, 12:00 and 19:30 Turkey time (started by the Telegram workflow at those times) and creates a Blogger **draft** for a new game. It never publishes anything itself and creates at most `max_posts_per_run` drafts per run.
 2. **You** review the draft in Blogger and publish it.
-3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts every 15 minutes (triggered by cron-job.org, see below) and sends any post not shared yet to the channel. Drafts are never shared. When a timed offer has less than 24 hours left, it posts one "last chance" reminder in the channel (as a reply to the original post).
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) reads the blog's **published** posts at 06:10, 12:10 and 19:40 Turkey time (triggered by cron-job.org, see below) and sends any post not shared yet to the channel. Drafts are never shared. When a timed offer has less than 24 hours left (runs are at most 10.5 hours apart, so none is missed), it posts one "last chance" reminder in the channel (as a reply to the original post).
 
 If a workflow fails, the bot sends a private message with the run link to the user in the `TELEGRAM_ADMIN_CHAT_ID` secret (that user must send `/start` to the bot once).
 
@@ -123,14 +123,14 @@ In the repository: **Settings → Secrets and variables → Actions → New repo
 4. Run it again without dry_run and check **Blogger → Drafts**.
 5. **Actions → Blog yazılarını Telegram'da paylaş → Run workflow** for the first run (records existing posts). To see the format, run it with **test_latest** to send the newest post to the channel once.
 
-From then on, all you do is review and publish the drafts in Blogger; they reach the channel within about 15 minutes.
+From then on, all you do is review and publish the drafts in Blogger; they reach the channel at the next 06:10, 12:10 or 19:40 run.
 
 ### Scheduler: cron-job.org
 
-GitHub's own schedule can run hours late or not at all, so the free [cron-job.org](https://cron-job.org) starts the Telegram workflow every 15 minutes, and that workflow starts the store scan at 06:00, 12:00 and 19:30. (The GitHub schedule in the Telegram workflow stays only as a backup.)
+GitHub's own schedule can run hours late or not at all, so the free [cron-job.org](https://cron-job.org) starts the Telegram workflow: the 06:00, 12:00 and 19:30 calls also start the store scan, and the calls 10 minutes later share what was published.
 
 1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → new token: only this repository, permission **Actions: Read and write**.
-2. New cron-job.org job: every 15 minutes, time zone Europe/Istanbul.
+2. Two cron-job.org jobs (time zone Europe/Istanbul, schedule "Custom"): hours 6 and 12, minutes 0 and 10; the second hours 19, minutes 30 and 40. Create the second with "Clone".
    - URL: `https://api.github.com/repos/<owner>/<repo>/actions/workflows/telegram-share.yml/dispatches`
    - Method **POST**, body `{"ref":"main"}`
    - Headers: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`
@@ -183,7 +183,7 @@ They use sample store responses and cannot prove the live endpoints are unchange
 
 ```
 .github/workflows/daily-check.yml     3 times a day: scan stores, create Blogger drafts
-.github/workflows/telegram-share.yml  Every 15 minutes: send published posts to the channel
+.github/workflows/telegram-share.yml  06:10/12:10/19:40: send published posts to the channel
 src/pipeline.py                       Scanning, filters, translation, bilingual post, Blogger draft
 src/sources/                          Store sources (epic.py, steam.py, gog.py, registry.py)
 src/telegram_share.py                 Read live posts from Blogger and send them to Telegram
@@ -206,7 +206,7 @@ requirements.txt / requirements.lock  Dependencies (Actions installs the hash-pi
 - **"No new eligible game":** nothing new passes the filters right now; that is normal.
 - **Blogger 401/403 or `invalid_grant`:** check the secret names; the refresh token may have expired. Create a new one with `scripts/oauth_setup.py` and update the secret.
 - **Telegram "chat not found" / "not enough rights":** check `telegram_chat_id` and that the bot is a channel admin allowed to post.
-- **Post published but not in the channel:** the workflow runs every 15 minutes via cron-job.org; check that the job's last response is 204. The **first** Telegram run only records existing posts. Use `test_latest` to try it manually.
+- **Post published but not in the channel:** the workflow runs at 06:10, 12:10 and 19:40 via cron-job.org; check that the job's last response is 204. The **first** Telegram run only records existing posts. Use `test_latest` to try it manually.
 - **State file cannot be committed:** set Workflow permissions to "Read and write".
 - **Scheduled workflow does not run:** check it is not disabled in the Actions tab. GitHub disables schedules in repositories with no activity for 60 days.
 - **A game's translation keeps failing:** after 3 attempts it is marked `skipped` in `seen.json` so it does not block the queue; write that post by hand if you like.
