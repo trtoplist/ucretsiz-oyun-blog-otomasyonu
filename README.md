@@ -19,7 +19,9 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
 
 1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 19:30'da mağazaları tarar (bu saatlerde Telegram iş akışı tarafından başlatılır) ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
-3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir (cron-job.org tetikler, aşağıya bakın) blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz.
+3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 15 dakikada bir (cron-job.org tetikler, aşağıya bakın) blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz. Süreli bir oyunun bitmesine 24 saatten az kaldığında kanala bir kez "son şans" hatırlatması atar (paylaşımın yanıtı olarak).
+
+Bir iş akışı hata verirse bot, `TELEGRAM_ADMIN_CHAT_ID` secret'ındaki kişiye özelden çalıştırma bağlantısıyla haber verir (bu kişi bota bir kez `/start` yazmalıdır).
 
 Tekrarları önlemek için iki kayıt dosyası tutulur ve iş akışları bunları depoya kendileri commit'ler:
 
@@ -109,6 +111,7 @@ Depoda **Settings → Secrets and variables → Actions → New repository secre
 | `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth istemcisi | ikisi de |
 | `GOOGLE_REFRESH_TOKEN` | `scripts/oauth_setup.py` çıktısı | ikisi de |
 | `TELEGRAM_BOT_TOKEN` | @BotFather | Telegram paylaşımı |
+| `TELEGRAM_ADMIN_CHAT_ID` | Kendi Telegram kullanıcı kimliğiniz (sayı) | İsteğe bağlı: hata bildirimi |
 
 **Hiçbir belirteci, şifreyi veya secret'ı repoya, issue'ya, sohbete ya da ekran görüntüsüne koymayın.** Kod herkese açıktır; değerleri yalnızca GitHub Secrets saklar.
 

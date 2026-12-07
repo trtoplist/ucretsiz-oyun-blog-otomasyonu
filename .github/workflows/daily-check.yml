@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 15
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
     steps:
       - name: Kaynak kodunu al
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
@@ -90,3 +91,18 @@ jobs:
             fi
             echo "- E-posta bildirimi başarıyla tamamlanan her çalıştırma için garanti edilmez; GitHub bildirim ayarları ayrıca yapılandırılmalıdır."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Hata olursa yöneticiye Telegram'dan haber ver
+        # Private message to the admin (secret TELEGRAM_ADMIN_CHAT_ID; the admin must /start the bot once).
+        if: ${{ failure() && env.TELEGRAM_ADMIN_CHAT_ID != '' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          WORKFLOW_TITLE: Mağaza taraması
+        run: |
+          set -euo pipefail
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          text="$(printf '⚠️ %s başarısız oldu (%s).\nAyrıntılar: %s' "$WORKFLOW_TITLE" "$(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M')" "$run_url")"
+          # The token goes to curl through stdin, so it is never on the command line or in the log.
+          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" \
+            | curl -sS --fail -o /dev/null -K - \
+                --data-urlencode "chat_id=$TELEGRAM_ADMIN_CHAT_ID" --data-urlencode "text=$text" \
+                --data-urlencode "disable_web_page_preview=true"

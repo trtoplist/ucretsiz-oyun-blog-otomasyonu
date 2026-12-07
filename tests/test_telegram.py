@@ -170,6 +170,49 @@ class MainTests(unittest.TestCase):
         self.assertIn("Newest", call.call_args[0][2]["caption"])
         self.assertFalse(self.sent_path.exists())
 
+    def reminder_state(self, sent_hours_ago=30, **extra):
+        self.sent_path.parent.mkdir(parents=True, exist_ok=True)
+        sent_at = (datetime.now(timezone.utc) - timedelta(hours=sent_hours_ago)).isoformat()
+        record = {"title": "t", "url": "https://example.blogspot.com/x.html", "sent_at": sent_at, "message_id": "7", **extra}
+        self.sent_path.write_text(json.dumps({"sent": {"r": record}}))
+
+    def test_last_day_reminder_sent_once_as_reply(self):
+        self.reminder_state()
+        ends = datetime.now(timezone.utc) + timedelta(hours=10)
+        svc = self.service([post_from(offer(end_at=ends), "r")])
+        with mock.patch.object(telegram_share, "telegram_call", return_value={"ok": True, "result": {"message_id": 9}}) as call:
+            self.assertEqual(telegram_share.main([], service=svc), 0)
+            self.assertEqual(telegram_share.main([], service=svc), 0)
+        self.assertEqual(call.call_count, 1)
+        method, payload = call.call_args[0][1], call.call_args[0][2]
+        self.assertEqual(method, "sendMessage")
+        self.assertIn("LAST CHANCE", payload["text"])
+        self.assertIn("Die Young (GOG)", payload["text"])
+        self.assertEqual(payload["reply_parameters"]["message_id"], 7)
+        self.assertEqual(payload["reply_markup"]["inline_keyboard"][0][0]["url"], "https://example.blogspot.com/x.html")
+        self.assertIn("reminded_at", json.loads(self.sent_path.read_text())["sent"]["r"])
+
+    def test_no_reminder_when_far_off_ended_baseline_or_just_shared(self):
+        now = datetime.now(timezone.utc)
+        cases = [({}, now + timedelta(hours=40)), ({}, now - timedelta(hours=1)), ({}, None),
+                 ({"baseline": True}, now + timedelta(hours=5))]
+        for extra, ends in cases:
+            self.reminder_state(**extra)
+            with mock.patch.object(telegram_share, "telegram_call") as call:
+                telegram_share.main([], service=self.service([post_from(offer(end_at=ends), "r")]))
+            call.assert_not_called()
+        self.reminder_state(sent_hours_ago=2)
+        with mock.patch.object(telegram_share, "telegram_call") as call:
+            telegram_share.main([], service=self.service([post_from(offer(end_at=now + timedelta(hours=5)), "r")]))
+        call.assert_not_called()
+
+    def test_failed_reminder_is_retried_and_fails_the_run(self):
+        self.reminder_state()
+        svc = self.service([post_from(offer(end_at=datetime.now(timezone.utc) + timedelta(hours=3)), "r")])
+        with mock.patch.object(telegram_share, "telegram_call", return_value={"ok": False, "description": "x"}):
+            self.assertEqual(telegram_share.main([], service=svc), 1)
+        self.assertNotIn("reminded_at", json.loads(self.sent_path.read_text())["sent"]["r"])
+
     def test_disabled_does_nothing(self):
         self.config_path.write_text(json.dumps({"telegram_enabled": False}))
         self.assertEqual(telegram_share.main([], service=mock.Mock()), 0)
