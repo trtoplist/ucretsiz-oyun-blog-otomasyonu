@@ -10,6 +10,11 @@ the token belongs to and stops if it is not exactly that Page. No other Page or 
 With the FACEBOOK_APP_SECRET secret set (and "Require App Secret" on in the Meta app), every call
 also carries appsecret_proof, so a leaked Page token alone cannot be used to post.
 
+By default (config facebook_link_in_comment, true) the post body has no link: it ends with
+"link ilk yorumda" and the Page then adds the blog link as the first comment, the way large game
+Pages do it (Facebook shows posts with outbound links to fewer people). Needs pages_manage_engagement.
+A comment that fails is retried on later runs.
+
 The first run only records the posts that are already live, so the Page is not flooded with old
 posts. A shared timed offer that ends within 24 hours gets one "son şans" post.
 """
@@ -71,7 +76,19 @@ def hashtags(info: dict[str, str]) -> str:
     return " ".join(tags)
 
 
-def build_message(info: dict[str, str]) -> str:
+COMMENT_HINT = "👇 Nasıl alınır? Adım adım anlatım ve link ilk yorumda!"
+MAX_COMMENT_ATTEMPTS = 5
+
+
+def link_line(url: str, link_in_comment: bool) -> str:
+    return COMMENT_HINT if link_in_comment else f"👉 Nasıl alınır: {url}"
+
+
+def comment_text(info: dict[str, str]) -> str:
+    return f"🎁 {info['title']} nasıl alınır, adım adım anlattık 👉 {info['url']}"
+
+
+def build_message(info: dict[str, str], link_in_comment: bool = True) -> str:
     store = info.get("store", "").strip()
     where = STORE_LOCATIVE.get(store.lower(), f"{store} mağazasında" if store else "")
     free_to_play = info.get("timed") == "0"
@@ -88,12 +105,12 @@ def build_message(info: dict[str, str]) -> str:
         lines.append("⏰ Sınırlı süre, kaçırma!")
     lines.append("Hesabına ekle, dilediğin zaman oyna ✅" if free_to_play
                  else "Bir kez al, sonsuza kadar senin kalsın ✅")
-    lines += ["", f"👉 Nasıl alınır: {info['url']}", "", "Arkadaşını etiketle, o da kaçırmasın 👇", "",
+    lines += ["", link_line(info["url"], link_in_comment), "", "Arkadaşını etiketle, o da kaçırmasın 👇", "",
               hashtags(info)]
     return "\n".join(lines)
 
 
-def build_reminder(info: dict[str, str], now: datetime) -> str:
+def build_reminder(info: dict[str, str], now: datetime, link_in_comment: bool = True) -> str:
     end = end_time(info)
     assert end is not None
     left = end - now
@@ -104,7 +121,7 @@ def build_reminder(info: dict[str, str], now: datetime) -> str:
         f"🎮 {info['title']} için {remaining} kaldı!",
         f"Son gün: {tr_date(end)} (TR saati)", "",
         "Hâlâ almadıysan hemen al, sonsuza kadar senin kalsın ✅",
-        f"👉 Nasıl alınır: {info['url']}", "",
+        link_line(info["url"], link_in_comment), "",
         hashtags(info),
     ])
 
@@ -150,8 +167,12 @@ def check_page(token: str, page_id: str) -> tuple[bool, str]:
     return True, str(me.get("name") or page_id)
 
 
-def publish(token: str, page_id: str, info: dict[str, str], message: str) -> tuple[bool, str]:
-    """Photo post with the badged cover; falls back to a link post. Always to page_id only."""
+def publish(token: str, page_id: str, info: dict[str, str], message: str,
+            fallback_message: str | None = None) -> tuple[bool, str, bool]:
+    """Photo post with the badged cover; falls back to a link post. Always to page_id only.
+
+    Returns (ok, post id or error, whether the link is already in the post body).
+    """
     if info.get("image"):
         badged = cover_with_badge(info["image"], info.get("store", ""))
         result: dict[str, Any] = {}
@@ -163,12 +184,63 @@ def publish(token: str, page_id: str, info: dict[str, str], message: str) -> tup
             result = graph_call("POST", f"{page_id}/photos", token,
                                 {"message": message, "url": info["image"], "published": "true"})
         if result.get("post_id") or result.get("id"):
-            return True, str(result.get("post_id") or result.get("id"))
+            return True, str(result.get("post_id") or result.get("id")), False
         print(f"Fotoğraflı paylaşım olmadı, bağlantılı gönderi deneniyor: {error_text(result)}")
-    result = graph_call("POST", f"{page_id}/feed", token, {"message": message, "link": info["url"]})
+    result = graph_call("POST", f"{page_id}/feed", token,
+                        {"message": fallback_message or message, "link": info["url"]})
+    if result.get("id"):
+        return True, str(result["id"]), True
+    return False, error_text(result), False
+
+
+def add_link_comment(token: str, page_id: str, post_id: str, info: dict[str, str]) -> tuple[bool, str]:
+    """The blog link as a comment by the Page, only on this Page's own posts."""
+    if not post_id.startswith(f"{page_id}_"):
+        return False, f"gönderi {post_id} bu sayfaya ait değil; yorum yazılmadı"
+    result = graph_call("POST", f"{post_id}/comments", token, {"message": comment_text(info)})
     if result.get("id"):
         return True, str(result["id"])
     return False, error_text(result)
+
+
+def share(token: str, page_id: str, info: dict[str, str], link_in_comment: bool) -> tuple[bool, dict[str, Any], str]:
+    """Post, then the link comment. Returns (posted, fields to record, comment error or "")."""
+    message = build_message(info, link_in_comment)
+    ok, detail, link_in_body = publish(token, page_id, info, message, build_message(info, False))
+    if not ok:
+        return False, {}, detail
+    record: dict[str, Any] = {"post_id": detail}
+    if not link_in_comment or link_in_body:
+        return True, record, ""
+    done, comment = add_link_comment(token, page_id, detail, info)
+    if done:
+        record["comment_id"] = comment
+        return True, record, ""
+    record.update({"comment_pending": True, "comment_attempts": 1})
+    return True, record, comment
+
+
+def retry_comments(token: str, page_id: str, sent: dict[str, Any], state: dict[str, Any]) -> int:
+    """Link comments that failed earlier (for example a missing permission) are tried again."""
+    failures = 0
+    for record in sent.values():
+        if not isinstance(record, dict) or not record.get("comment_pending"):
+            continue
+        if int(record.get("comment_attempts") or 0) >= MAX_COMMENT_ATTEMPTS:
+            continue
+        info = {"title": str(record.get("title") or ""), "url": str(record.get("url") or "")}
+        target = str(record.get("comment_on") or record.get("post_id") or "")
+        done, detail = add_link_comment(token, page_id, target, info)
+        record["comment_attempts"] = int(record.get("comment_attempts") or 0) + 1
+        if done:
+            record.pop("comment_pending", None)
+            record["comment_id"] = detail
+            print(f"Bekleyen link yorumu eklendi: {info['title']}")
+        else:
+            failures += 1
+            print(f"Link yorumu yine eklenemedi ({info['title']}): {detail}", file=sys.stderr)
+        save_state(state)
+    return failures
 
 
 def save_state(state: dict[str, Any]) -> None:
@@ -183,7 +255,7 @@ def https_url(url: str) -> str:
 
 
 def send_reminders(token: str, page_id: str, posts: list[dict[str, Any]], sent: dict[str, Any],
-                   state: dict[str, Any], now: datetime, dry_run: bool) -> int:
+                   state: dict[str, Any], now: datetime, dry_run: bool, link_in_comment: bool = True) -> int:
     failures = 0
     for post in posts:
         record = sent.get(str(post["id"]))
@@ -200,13 +272,21 @@ def send_reminders(token: str, page_id: str, posts: list[dict[str, Any]], sent: 
         if end is None or not (now < end <= now + REMINDER_WINDOW):
             continue
         info["url"] = str(record.get("url") or "") or https_url(info["url"])
-        text = build_reminder(info, now)
+        text = build_reminder(info, now, link_in_comment)
         if dry_run:
             print(f"--- SON ŞANS: {info['title']}\n{text}\n")
             continue
-        result = graph_call("POST", f"{page_id}/feed", token, {"message": text, "link": info["url"]})
+        data = {"message": text} if link_in_comment else {"message": text, "link": info["url"]}
+        result = graph_call("POST", f"{page_id}/feed", token, data)
         if result.get("id"):
             record["reminded_at"] = now.isoformat()
+            if link_in_comment:
+                done, detail = add_link_comment(token, page_id, str(result["id"]), info)
+                if done:
+                    record["reminder_comment_id"] = detail
+                else:
+                    failures += 1
+                    print(f"Son şans link yorumu eklenemedi ({info['title']}): {detail}", file=sys.stderr)
             save_state(state)
             print(f"Facebook son şans gönderisi paylaşıldı: {info['title']}")
         else:
@@ -242,6 +322,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         service = blogger_service()
     posts = live_posts(service, blog_id)
     now_dt = datetime.now(timezone.utc)
+    link_in_comment = config.get("facebook_link_in_comment", True) is not False
 
     if os.environ.get("FACEBOOK_TEST_LATEST") == "1":
         newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
@@ -250,13 +331,17 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
             return 1
         info = parse_post(newest)
         info["url"] = https_url(info["url"])
-        message = build_message(info)
-        print(f"ÖRNEK: {info['title']}\n{message}")
+        print(f"ÖRNEK: {info['title']}\n{build_message(info, link_in_comment)}")
+        if link_in_comment:
+            print(f"İLK YORUM: {comment_text(info)}")
         if dry_run:
             return 0
-        ok, detail = publish(token, page_id, info, message)
-        print("Örnek Facebook'ta paylaşıldı." if ok else f"Facebook hatası: {detail}")
-        return 0 if ok else 1
+        ok, record, problem = share(token, page_id, info, link_in_comment)
+        if not ok:
+            print(f"Facebook hatası: {problem}")
+            return 1
+        print("Örnek Facebook'ta paylaşıldı." + (f" Link yorumu eklenemedi: {problem}" if problem else ""))
+        return 1 if problem else 0
 
     if not SENT_PATH.exists():
         if dry_run:
@@ -270,27 +355,29 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
     state = json.loads(SENT_PATH.read_text(encoding="utf-8"))
     sent: dict[str, Any] = state.setdefault("sent", {})
     pending = sorted((p for p in posts if str(p["id"]) not in sent), key=lambda p: str(p.get("published") or ""))
-    failures = 0
+    failures = 0 if dry_run else retry_comments(token, page_id, sent, state)
     for post in pending[:MAX_PER_RUN]:
         info = parse_post(post)
         if not re.match(r"https?://", info["url"]):
             continue
         info["url"] = https_url(info["url"])
-        message = build_message(info)
         if dry_run:
-            print(f"--- {info['title']}\n{message}\n")
+            print(f"--- {info['title']}\n{build_message(info, link_in_comment)}\n")
             continue
-        ok, detail = publish(token, page_id, info, message)
+        ok, record, problem = share(token, page_id, info, link_in_comment)
         if ok:
-            sent[info["id"]] = {"title": info["title"], "url": info["url"], "sent_at": now_dt.isoformat(), "post_id": detail}
+            sent[info["id"]] = {"title": info["title"], "url": info["url"], "sent_at": now_dt.isoformat(), **record}
             save_state(state)
             print(f"Facebook'ta paylaşıldı: {info['title']}")
+            if problem:
+                failures += 1
+                print(f"Link yorumu eklenemedi, sonraki çalışmada denenecek ({info['title']}): {problem}", file=sys.stderr)
         else:
             failures += 1
-            print(f"Facebook hatası ({info['title']}): {detail}", file=sys.stderr)
+            print(f"Facebook hatası ({info['title']}): {problem}", file=sys.stderr)
     if not pending:
         print("Facebook'ta paylaşılacak yeni blog yazısı yok.")
-    failures += send_reminders(token, page_id, posts, sent, state, now_dt, dry_run)
+    failures += send_reminders(token, page_id, posts, sent, state, now_dt, dry_run, link_in_comment)
     return 1 if failures else 0
 
 

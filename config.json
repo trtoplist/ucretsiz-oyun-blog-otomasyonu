@@ -14,5 +14,6 @@
   "telegram_enabled": true,
   "telegram_chat_id": "@freegamedealsdaily",
   "facebook_enabled": true,
-  "facebook_page_id": "434260196674131"
+  "facebook_page_id": "434260196674131",
+  "facebook_link_in_comment": true
 }

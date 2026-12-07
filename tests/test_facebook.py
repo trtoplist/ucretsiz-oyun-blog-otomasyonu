@@ -21,7 +21,9 @@ class MessageTests(unittest.TestCase):
         self.assertIn("🎮 Die Young şu an GOG'da tamamen ÜCRETSİZ!", msg)
         self.assertIn("Normal fiyatı ₺299,00, bugün 0 ₺ 🔥", msg)
         self.assertIn("⏰ Son gün: 10 Aralık 2026, 19:00 (TR saati)", msg)
-        self.assertIn("👉 Nasıl alınır: https://example.blogspot.com/x.html", msg)
+        self.assertNotIn("https://", msg)  # link goes in the first comment
+        self.assertIn("link ilk yorumda", msg)
+        self.assertIn("👉 Nasıl alınır: https://example.blogspot.com/x.html", facebook_share.build_message(info, False))
         self.assertIn("#BedavaOyun #ÜcretsizOyun #GOG #PCOyun #OyunFırsatı #DieYoung", msg)
 
     def test_store_suffixes_and_free_to_play(self):
@@ -68,15 +70,19 @@ class MainTests(unittest.TestCase):
         with self.graph() as call:
             facebook_share.main([], service=self.service([post_from(offer())]))
         self.assertEqual(call.call_count, 1)
-        with self.graph({"id": "ph", "post_id": f"{PAGE}_9"}) as call:
+        with self.graph({"id": "ph", "post_id": f"{PAGE}_9"}, {"id": "c1"}) as call:
             self.assertEqual(facebook_share.main([], service=self.service(
                 [post_from(offer()), post_from(offer(title="New Game"), "p2", "2026-12-07T10:00:00Z")])), 0)
         method, path, _, data = call.call_args_list[1][0][:4]
         self.assertEqual((method, path), ("POST", f"{PAGE}/photos"))
         self.assertEqual(call.call_args_list[1][1]["photo"], b"jpg")
         self.assertIn("New Game", data["message"])
+        self.assertNotIn("https://", data["message"])
+        method, path, _, data = call.call_args_list[2][0][:4]
+        self.assertEqual((method, path), ("POST", f"{PAGE}_9/comments"))
+        self.assertIn("https://example.blogspot.com/2026/12/x.html", data["message"])
         record = json.loads(self.sent_path.read_text())["sent"]["p2"]
-        self.assertEqual(record["post_id"], f"{PAGE}_9")
+        self.assertEqual((record["post_id"], record["comment_id"]), (f"{PAGE}_9", "c1"))
         with self.graph() as call:
             facebook_share.main([], service=self.service([post_from(offer(title="New Game"), "p2")]))
         self.assertEqual(call.call_count, 1)  # not posted twice
@@ -95,13 +101,34 @@ class MainTests(unittest.TestCase):
         self.sent_path.write_text(json.dumps({"sent": {"r": {"title": "Die Young", "url": "https://e.com/x.html",
                                                               "sent_at": (now - timedelta(hours=30)).isoformat()}}}))
         svc = self.service([post_from(offer(end_at=now + timedelta(hours=5)), "r")])
-        with self.graph({"id": f"{PAGE}_3"}) as call:
+        with self.graph({"id": f"{PAGE}_3"}, {"id": "c2"}) as call:
             self.assertEqual(facebook_share.main([], service=svc), 0)
         self.assertEqual(call.call_args_list[1][0][1], f"{PAGE}/feed")
         self.assertIn("SON ŞANS", call.call_args_list[1][0][3]["message"])
+        self.assertNotIn("link", call.call_args_list[1][0][3])
+        self.assertEqual(call.call_args_list[2][0][1], f"{PAGE}_3/comments")
         with self.graph() as call:
             facebook_share.main([], service=svc)
         self.assertEqual(call.call_count, 1)
+
+    def test_failed_comment_keeps_post_and_is_retried_next_run(self):
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {}}))
+        err = {"error": {"message": "(#200) permission", "code": 200}}
+        with self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, err):
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertTrue(record["comment_pending"])
+        with self.graph({"id": "c9"}) as call:  # next run: only the comment, the post is not repeated
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
+        self.assertEqual(call.call_args_list[1][0][1], f"{PAGE}_5/comments")
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertEqual(record["comment_id"], "c9")
+        self.assertNotIn("comment_pending", record)
+
+    def test_comment_never_goes_to_another_pages_post(self):
+        ok, detail = facebook_share.add_link_comment("t", PAGE, "999_1", {"title": "x", "url": "https://e.com"})
+        self.assertFalse(ok)
 
     def test_missing_token_or_disabled_is_skipped_quietly(self):
         with mock.patch.dict("os.environ", {"FACEBOOK_PAGE_TOKEN": ""}), self.graph() as call:
