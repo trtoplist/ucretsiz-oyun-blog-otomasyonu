@@ -556,10 +556,20 @@
       "title": "Cyberfrags '69",
       "created_at": "2026-12-08T03:30:54.940607+00:00",
       "url": "https://store.steampowered.com/app/1674270/"
+    },
+    "steam:3393110": {
+      "title": "AION 2",
+      "created_at": "2026-12-08T09:03:21.826216+00:00",
+      "url": "https://store.steampowered.com/app/3393110/"
+    },
+    "steam:1732430": {
+      "title": "Neighbors: Suburban Warfare",
+      "created_at": "2026-12-08T09:03:21.826216+00:00",
+      "url": "https://store.steampowered.com/app/1732430/"
     }
   },
   "translation_usage": {
-    "2026-12-08": 2174
+    "2026-12-08": 2676
   },
   "translation_failures": {}
 }
