@@ -72,6 +72,17 @@ class EpicTests(unittest.TestCase):
 STEAM_PAGE = '<a class="search_result_row ds_collapse_flag" data-ds-appid="111"></a><a class="search_result_row" data-ds-appid="222,²³"></a>'
 
 
+def steam_row(app_id, released, reviews=0):
+    tip = f'data-tooltip-html="Positive&lt;br&gt;90% of the {reviews:,} user reviews for this game are positive."' if reviews else ""
+    return (f'<a href="https://store.steampowered.com/app/{app_id}/x/" data-ds-appid="{app_id}" class="search_result_row ds_collapse_flag">'
+            f'<span class="title">Game {app_id}</span><div class="search_released responsive_secondrow">{released}</div>'
+            f'<span class="search_review_summary positive" {tip}></span></a>')
+
+
+def steam_results(*rows):
+    return {"success": 1, "results_html": "".join(rows), "total_count": len(rows)}
+
+
 class SteamTests(unittest.TestCase):
     def test_parser_ignores_non_ascii_digits(self):
         p = steam.SteamResultParser()
@@ -88,9 +99,13 @@ class SteamTests(unittest.TestCase):
             "222": {"type": "game", "is_free": True, "name": "Old F2P", "short_description": "x",
                     "release_date": {"date": "1 Jan 2015"}, "genres": [{"description": "Free to Play"}]},
         }
-        with mock.patch.object(common, "get_text", return_value=STEAM_PAGE), \
-                mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]):
+        page = steam_results(steam_row("111", today), steam_row("222", "1 Jan, 2015"))
+        with mock.patch.object(common, "get_json", return_value=page) as get_json, \
+                mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]) as app_details:
             offers = steam.source_steam({}, [], 120)
+        self.assertEqual(get_json.call_args.kwargs["params"]["maxprice"], "free")
+        self.assertEqual(get_json.call_count, 1)  # the old row ends the paging
+        self.assertEqual([c.args[0] for c in app_details.call_args_list], ["111"])
         self.assertEqual([o.title for o in offers], ["New F2P"])
         self.assertFalse(offers[0].timed)
         self.assertIn("Türkçe dil desteği listeleniyor", offers[0].language_support)
@@ -398,7 +413,8 @@ class SteamFilterTests(unittest.TestCase):
                 "release_date": {"date": today}, "genres": [{"description": "Free to Play"}],
                 "recommendations": {"total": 500}}
         base.update(extra)
-        with mock.patch.object(common, "get_text", return_value='<a class="search_result_row" data-ds-appid="111"></a>'), \
+        page = steam_results(steam_row("111", today, 500))
+        with mock.patch.object(common, "get_json", side_effect=[page, steam_results()]), \
                 mock.patch.object(steam, "steam_app_details", return_value=base):
             return steam.source_steam({}, [], 120, min_reviews)
 
@@ -411,6 +427,27 @@ class SteamFilterTests(unittest.TestCase):
                       {"genres": [{"description": "Free to Play"}, {"description": "Utilities"}]},
                       {"recommendations": {"total": 12}}, {"recommendations": None}):
             self.assertEqual(self.run_steam(extra), [], extra)
+
+    def test_search_row_review_count_skips_details_call(self):
+        today = datetime.now(timezone.utc).strftime("%d %b, %Y")
+        page = steam_results(steam_row("111", today, 12), steam_row("222", today, 1500), steam_row("333", today, 900))
+        with mock.patch.object(common, "get_json", side_effect=[page, steam_results()]), \
+                mock.patch.object(steam, "steam_app_details", return_value=None) as app_details:
+            steam.source_steam({"steam:333": {}}, [], 120, 100)
+        self.assertEqual([c.args[0] for c in app_details.call_args_list], ["222"])
+
+    def test_parse_search_rows(self):
+        rows = steam.parse_search_rows(steam_row("42", "7 Dec, 2026", 1234) + steam_row("43", "Coming soon"))
+        self.assertEqual(rows[0][0], "42")
+        self.assertEqual(rows[0][1].isoformat(), "2026-12-07")
+        self.assertEqual(rows[0][2], 1234)
+        self.assertEqual(rows[1], ("43", None, 0))
+
+    def test_empty_search_is_reported(self):
+        problems = []
+        with mock.patch.object(common, "get_json", return_value=steam_results()):
+            self.assertEqual(steam.source_steam({}, problems, 120), [])
+        self.assertTrue(any("arama sonucu boş" in p for p in problems))
 
     def test_min_reviews_zero_keeps_unreviewed(self):
         self.assertEqual(len(self.run_steam({"recommendations": None}, min_reviews=0)), 1)

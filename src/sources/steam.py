@@ -104,22 +104,75 @@ def steam_review_count(data: dict[str, Any]) -> int:
     return total if isinstance(total, int) and total > 0 else 0
 
 
+STEAM_RESULTS_URL = "https://store.steampowered.com/search/results/"
+STEAM_PAGE_SIZE = 100
+STEAM_MAX_PAGES = 15        # ~3 months of free releases; stops earlier at the release-day cutoff
+STEAM_MAX_DETAILS = 100     # appdetails calls per run, well under Steam's ~200 per 5 minutes
+ROW_SPLIT_RE = re.compile(r'(?=<a\s[^>]*class="search_result_row)')
+ROW_APPID_RE = re.compile(r'data-ds-appid="([^"]+)"')
+ROW_RELEASED_RE = re.compile(r'class="search_released[^"]*">\s*([^<]*?)\s*<')
+ROW_REVIEWS_RE = re.compile(r'of the ([\d,.]+) user reviews', re.IGNORECASE)
+
+
+def parse_search_rows(results_html: str) -> list[tuple[str, date | None, int]]:
+    """(app id, release day, review count) for each row of Steam's search results (English page)."""
+    rows: list[tuple[str, date | None, int]] = []
+    for chunk in ROW_SPLIT_RE.split(results_html or ""):
+        match = ROW_APPID_RE.search(chunk)
+        if not match:
+            continue
+        app_id = match.group(1).split(",")[0]
+        if not (app_id.isascii() and app_id.isdigit()):
+            continue
+        released = ROW_RELEASED_RE.search(chunk)
+        reviews = ROW_REVIEWS_RE.search(chunk)
+        count = int(re.sub(r"[,.]", "", reviews.group(1))) if reviews else 0
+        rows.append((app_id, steam_release_day(released.group(1)) if released else None, count))
+    return rows
+
+
+def free_search_rows(cutoff: date, problems: list[str]) -> list[tuple[str, date | None, int]]:
+    """Newest-first free games (maxprice=free) back to the cutoff day.
+
+    The old query (category1=998 only) listed every new game, paid ones included. Steam releases
+    100+ games a day, so the first 60 rows covered only a few hours and the rare free-to-play game
+    was gone from them by the next run: from 2026-12-05 on no Steam game was found at all.
+    """
+    rows: list[tuple[str, date | None, int]] = []
+    for page in range(STEAM_MAX_PAGES):
+        try:
+            payload = common.get_json(STEAM_RESULTS_URL, params={
+                "category1": "998", "maxprice": "free", "sort_by": "Released_DESC", "cc": "tr",
+                "l": "english", "start": page * STEAM_PAGE_SIZE, "count": STEAM_PAGE_SIZE, "infinite": 1})
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"Steam: {type(exc).__name__}")
+            break
+        batch = parse_search_rows(str((payload or {}).get("results_html") or ""))
+        if not batch:
+            if page == 0:
+                problems.append("Steam: arama sonucu boş geldi; sayfa biçimi değişmiş olabilir")
+            break
+        rows.extend(batch)
+        days = [day for _, day, _ in batch if day]
+        if days and min(days) < cutoff:
+            break
+    return rows
+
+
 def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120,
                  min_reviews: int = 0) -> list[Offer]:
-    try:
-        page = common.get_text(STEAM_SEARCH_URL, params={"category1": "998", "sort_by": "Released_DESC", "cc": "tr", "l": "turkish"})
-    except requests.RequestException as exc:
-        problems.append(f"Steam: {type(exc).__name__}")
-        return []
-    parser = SteamResultParser()
-    parser.feed(page)
     cutoff = datetime.now(timezone.utc).date() - timedelta(days=days_new)
-    found: list[Offer] = []
-    # Newest releases only: prevents an initial run from drafting the entire historic F2P catalog.
-    for app_id in parser.ids[:60]:
-        oid = f"steam:{app_id}"
-        if oid in seen:
+    candidates: list[str] = []
+    for app_id, day, reviews in free_search_rows(cutoff, problems):
+        if day and day < cutoff:
             continue
+        # The review count on the search row saves an appdetails call for games without traction.
+        if f"steam:{app_id}" in seen or reviews < min_reviews or app_id in candidates:
+            continue
+        candidates.append(app_id)
+    found: list[Offer] = []
+    for app_id in candidates[:STEAM_MAX_DETAILS]:
+        oid = f"steam:{app_id}"
         try:
             data = steam_app_details(app_id)
         except (requests.RequestException, ValueError) as exc:
@@ -130,11 +183,8 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120,
         release = data.get("release_date") or {}
         release_text = str(release.get("date") or "").strip()
         release_day = steam_release_day(release_text)
-        if not release_day:
+        if not release_day or release_day < cutoff:
             continue
-        if release_day < cutoff:
-            # The Steam page is sorted newest first; older games need not be queried.
-            break
         genres = steam_genres(data)
         if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
             continue
