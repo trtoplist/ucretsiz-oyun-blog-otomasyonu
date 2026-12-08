@@ -541,10 +541,25 @@
       "title": "Arkheron",
       "created_at": "2026-12-08T03:24:36.528112+00:00",
       "url": "https://store.steampowered.com/app/3333850/"
+    },
+    "steam:1622130": {
+      "title": "Our Life: Now & Forever",
+      "created_at": "2026-12-08T03:30:54.940607+00:00",
+      "url": "https://store.steampowered.com/app/1622130/"
+    },
+    "steam:3775510": {
+      "title": "Duckoleon",
+      "created_at": "2026-12-08T03:30:54.940607+00:00",
+      "url": "https://store.steampowered.com/app/3775510/"
+    },
+    "steam:1674270": {
+      "title": "Cyberfrags '69",
+      "created_at": "2026-12-08T03:30:54.940607+00:00",
+      "url": "https://store.steampowered.com/app/1674270/"
     }
   },
   "translation_usage": {
-    "2026-12-08": 1470
+    "2026-12-08": 2174
   },
   "translation_failures": {}
 }
