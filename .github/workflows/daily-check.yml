@@ -25,6 +25,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements.lock
+      - name: Steam ücretsiz arama denemesi
+        run: python -m scripts.probe_steam
       - name: Güncel sürüm tanılama
         run: python -m scripts.diagnose_sources
       - name: İlk yedek sürüm (backup/before-seo-updates-2026-12-04) ile kuru tarama
