@@ -25,26 +25,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements.lock
-      - name: Steam ücretsiz arama denemesi
-        run: python -m scripts.probe_steam
-      - name: Güncel sürüm tanılama
-        run: python -m scripts.diagnose_sources
-      - name: İlk yedek sürüm (backup/before-seo-updates-2026-12-04) ile kuru tarama
-        run: |
-          mkdir old && git archive origin/backup/before-seo-updates-2026-12-04 | tar -x -C old
-          cd old && python - <<'PY'
-          import json
-          from src import pipeline as p
-          seen = json.load(open("data/seen.json")).get("seen", {})
-          for name, fn in (("Epic", lambda pr: p.source_epic(seen, pr)), ("Steam", lambda pr: p.source_steam(seen, pr, 120))):
-              pr = []
-              offers = fn(pr)
-              print(f"ESKİ SÜRÜM {name} (eski seen.json ile): {len(offers)} teklif, sorunlar={pr}")
-              for o in offers: print("   -", o.offer_id if hasattr(o, "offer_id") else "", o.title)
-          seen.clear()
-          for name, fn in (("Epic", lambda pr: p.source_epic(seen, pr)), ("Steam", lambda pr: p.source_steam(seen, pr, 120))):
-              pr = []
-              offers = fn(pr)
-              print(f"ESKİ SÜRÜM {name} (boş seen ile): {len(offers)} teklif, sorunlar={pr}")
-              for o in offers: print("   -", o.title)
-          PY
+      - name: Testler
+        run: python -m unittest discover -s tests -t .
+      - name: Yeni kodla kuru çalıştırma (Blogger'a yazmaz)
+        env:
+          DRY_RUN: "1"
+        run: python -m src.pipeline
