@@ -155,7 +155,7 @@ GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor.
 | `enabled_sources` | `["epic", "gog", "steam"]` | Taranacak kaynaklar. |
 | `publishing_enabled` | `true` | `false` olursa taslak üretimi kapanır (tarama yine çalışır). |
 | `draft_only` | `true` | Güvenlik kilidi; `true` değilse program çalışmaz. Yazılar her zaman taslaktır. |
-| `max_posts_per_run` | `1` | Bir çalıştırmada en fazla kaç taslak oluşturulacağı. |
+| `max_posts_per_run` | `3` | Bir çalıştırmada en fazla kaç taslak oluşturulacağı. |
 | `campaign_safety_hours` | `2` | Bitmesine bu kadar saatten az kalan teklif taslak yapılmaz. |
 | `steam_recent_release_days` | `120` | Steam F2P oyunları için en fazla kaç gün önce çıkmış olmalı. |
 | `steam_min_reviews` | `100` | Steam F2P oyunu için en az inceleme sayısı (`0` kapatır). |
