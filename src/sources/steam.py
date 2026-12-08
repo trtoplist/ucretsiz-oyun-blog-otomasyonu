@@ -107,7 +107,7 @@ def steam_review_count(data: dict[str, Any]) -> int:
 STEAM_RESULTS_URL = "https://store.steampowered.com/search/results/"
 STEAM_PAGE_SIZE = 100
 STEAM_MAX_PAGES = 15        # ~3 months of free releases; stops earlier at the release-day cutoff
-STEAM_MAX_DETAILS = 40      # appdetails calls per run (Steam rate-limits that API)
+STEAM_MAX_DETAILS = 100     # appdetails calls per run, well under Steam's ~200 per 5 minutes
 ROW_SPLIT_RE = re.compile(r'(?=<a\s[^>]*class="search_result_row)')
 ROW_APPID_RE = re.compile(r'data-ds-appid="([^"]+)"')
 ROW_RELEASED_RE = re.compile(r'class="search_released[^"]*">\s*([^<]*?)\s*<')
