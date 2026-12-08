@@ -143,7 +143,7 @@ GitHub's own schedule can run hours late or not at all, so the free [cron-job.or
 | `enabled_sources` | `["epic", "gog", "steam"]` | Sources to scan. |
 | `publishing_enabled` | `true` | `false` turns draft creation off (scanning still runs). |
 | `draft_only` | `true` | Safety lock; the program refuses to run unless it is `true`. Posts are always drafts. |
-| `max_posts_per_run` | `1` | Maximum drafts per run. |
+| `max_posts_per_run` | `3` | Maximum drafts per run. |
 | `campaign_safety_hours` | `2` | Offers ending sooner than this are not drafted. |
 | `steam_recent_release_days` | `120` | Maximum age of Steam F2P games, in days. |
 | `steam_min_reviews` | `100` | Minimum Steam review count for F2P games (`0` disables it). |
