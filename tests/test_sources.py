@@ -11,6 +11,8 @@ from unittest import mock
 from src import common, pipeline
 from src.sources import epic, gog, steam
 
+steam.STEAM_DETAILS_DELAY = 0  # no real waiting in tests
+
 
 def iso(delta_hours):
     return (datetime.now(timezone.utc) + timedelta(hours=delta_hours)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -435,6 +437,14 @@ class SteamFilterTests(unittest.TestCase):
                 mock.patch.object(steam, "steam_app_details", return_value=None) as app_details:
             steam.source_steam({"steam:333": {}}, [], 120, 100)
         self.assertEqual([c.args[0] for c in app_details.call_args_list], ["222"])
+
+    def test_throttled_details_reported_and_stop(self):
+        today = datetime.now(timezone.utc).strftime("%d %b, %Y")
+        page = steam_results(*(steam_row(str(i), today, 500) for i in range(1, 6)))
+        problems = []
+        with mock.patch.object(common, "get_json", side_effect=[page, steam_results()] + [None] * 5):
+            self.assertEqual(steam.source_steam({}, problems, 120, 100), [])
+        self.assertTrue(any("sınırladı" in p for p in problems), problems)
 
     def test_parse_search_rows(self):
         rows = steam.parse_search_rows(steam_row("42", "7 Dec, 2026", 1234) + steam_row("43", "Coming soon"))

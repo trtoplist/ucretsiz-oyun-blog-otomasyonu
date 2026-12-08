@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from typing import Any
@@ -38,8 +39,14 @@ class SteamResultParser(HTMLParser):
                 self.ids.append(app_id)
 
 
+class SteamThrottled(ValueError):
+    """appdetails answered with an empty body ("null"): Steam's rate limit, not a missing game."""
+
+
 def steam_app_details(app_id: str) -> dict[str, Any] | None:
     payload = common.get_json(STEAM_DETAILS_URL, params={"appids": app_id, "cc": "tr", "l": "turkish"})
+    if payload is None:
+        raise SteamThrottled(app_id)
     result = (payload or {}).get(app_id) or {}
     if not result.get("success") or not isinstance(result.get("data"), dict):
         return None
@@ -107,6 +114,7 @@ def steam_review_count(data: dict[str, Any]) -> int:
 STEAM_RESULTS_URL = "https://store.steampowered.com/search/results/"
 STEAM_PAGE_SIZE = 100
 STEAM_MAX_PAGES = 15        # ~3 months of free releases; stops earlier at the release-day cutoff
+STEAM_DETAILS_DELAY = 1.0   # seconds between appdetails calls
 STEAM_MAX_DETAILS = 100     # appdetails calls per run, well under Steam's ~200 per 5 minutes
 ROW_SPLIT_RE = re.compile(r'(?=<a\s[^>]*class="search_result_row)')
 ROW_APPID_RE = re.compile(r'data-ds-appid="([^"]+)"')
@@ -171,11 +179,21 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 120,
             continue
         candidates.append(app_id)
     found: list[Offer] = []
-    for app_id in candidates[:STEAM_MAX_DETAILS]:
+    failures = 0
+    for index, app_id in enumerate(candidates[:STEAM_MAX_DETAILS]):
         oid = f"steam:{app_id}"
+        if index:
+            time.sleep(STEAM_DETAILS_DELAY)
         try:
             data = steam_app_details(app_id)
+            failures = 0
         except (requests.RequestException, ValueError) as exc:
+            # Throttled answers used to look like "no such game" and silently emptied the run.
+            failures += 1
+            if failures >= 3:
+                problems.append(f"Steam: ayrıntı servisi yanıt vermiyor/sınırladı ({type(exc).__name__}); "
+                                f"{len(candidates) - index - 1} aday sonraki taramaya kaldı")
+                break
             problems.append(f"Steam app {app_id}: {type(exc).__name__}")
             continue
         if not data or data.get("type") != "game" or data.get("is_free") is not True:
