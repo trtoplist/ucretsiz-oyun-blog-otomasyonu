@@ -1387,10 +1387,35 @@
       "title": "MSO FreeCell Arena",
       "created_at": "2026-12-09T16:34:09.671649+00:00",
       "url": "https://store.steampowered.com/app/4762500/"
+    },
+    "steam:5479460": {
+      "title": "跃向天空",
+      "created_at": "2026-12-09T17:01:31.427463+00:00",
+      "url": "https://store.steampowered.com/app/5479460/"
+    },
+    "steam:2863700": {
+      "title": "MegaMagnate",
+      "created_at": "2026-12-09T17:01:31.427463+00:00",
+      "url": "https://store.steampowered.com/app/2863700/"
+    },
+    "steam:4416200": {
+      "title": "This is Our World",
+      "created_at": "2026-12-09T17:01:31.427463+00:00",
+      "url": "https://store.steampowered.com/app/4416200/"
+    },
+    "steam:5603700": {
+      "title": "Infinity Card Battle",
+      "created_at": "2026-12-09T17:01:31.427463+00:00",
+      "url": "https://store.steampowered.com/app/5603700/"
+    },
+    "steam:4770480": {
+      "title": "Elemental Knights Online",
+      "created_at": "2026-12-09T17:01:31.427463+00:00",
+      "url": "https://store.steampowered.com/app/4770480/"
     }
   },
   "translation_usage": {
-    "2026-12-09": 2942
+    "2026-12-09": 4042
   },
   "translation_failures": {}
 }
