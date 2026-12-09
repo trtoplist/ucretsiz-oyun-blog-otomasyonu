@@ -35,7 +35,7 @@ Only first-party store data is used: no aggregators such as GamerPower, no givea
 | Source | What is read | Notes |
 | --- | --- | --- |
 | **Epic Games Store** (`epic`) | Free games / promotions service (Turkey region) | Full games only (no DLC, demos or bundles), active, with an end date and a verified price of 0. |
-| **Steam** (`steam`) | Free-to-Play catalogue (Turkey) + app details API | Released within the last `steam_recent_release_days` (120) days. Prologues, desktop pets, idle/colouring apps and utilities are filtered out. Needs at least `steam_min_reviews` (100) Steam reviews; a game that reaches the threshold later is drafted on a later run (`0` disables it). |
+| **Steam** (`steam`) | Free-to-Play catalogue (Turkey) + app details API | Free games released within the last `steam_recent_release_days` (10) days; the search stops at the first older result. No review-count requirement. Prologues, desktop pets, idle/colouring apps and utilities are filtered out. |
 | **GOG** (`gog`) | The giveaway banner on the gog.com home page (`GIVEAWAY_SECTION`), with 100%-off catalogue games as a fallback | GOG giveaways keep their normal price in the catalogue, so the home-page section is read. It also provides the end date. |
 
 These store APIs are not documented contracts. If a store changes, that source adds a note to the run summary while the others keep working; `dry_run` shows which part broke.
@@ -145,8 +145,7 @@ GitHub's own schedule can run hours late or not at all, so the free [cron-job.or
 | `draft_only` | `true` | Safety lock; the program refuses to run unless it is `true`. Posts are always drafts. |
 | `max_posts_per_run` | `3` | Maximum drafts per run. |
 | `campaign_safety_hours` | `2` | Offers ending sooner than this are not drafted. |
-| `steam_recent_release_days` | `120` | Maximum age of Steam F2P games, in days. |
-| `steam_min_reviews` | `100` | Minimum Steam review count for F2P games (`0` disables it). |
+| `steam_recent_release_days` | `10` | Maximum age of Steam F2P games, in days. |
 | `timezone` | `Europe/Istanbul` | Time zone for dates in the blog post. |
 | `telegram_enabled` | `true` | `false` makes the Telegram workflow send nothing. |
 | `telegram_chat_id` | `@freegamedealsdaily` | Channel username (`@channel`) or numeric ID. |

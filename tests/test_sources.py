@@ -104,7 +104,7 @@ class SteamTests(unittest.TestCase):
         page = steam_results(steam_row("111", today), steam_row("222", "1 Jan, 2015"))
         with mock.patch.object(common, "get_json", return_value=page) as get_json, \
                 mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]) as app_details:
-            offers = steam.source_steam({}, [], 120)
+            offers = steam.source_steam({}, [], 10)
         self.assertEqual(get_json.call_args.kwargs["params"]["maxprice"], "free")
         self.assertEqual(get_json.call_count, 1)  # the old row ends the paging
         self.assertEqual([c.args[0] for c in app_details.call_args_list], ["111"])
@@ -409,7 +409,7 @@ class GogDiagnoseVariantTests(unittest.TestCase):
 
 
 class SteamFilterTests(unittest.TestCase):
-    def run_steam(self, extra, min_reviews=100):
+    def run_steam(self, extra):
         today = datetime.now(timezone.utc).strftime("%d %b %Y")
         base = {"type": "game", "is_free": True, "name": "Real Game", "short_description": "Short text.",
                 "release_date": {"date": today}, "genres": [{"description": "Free to Play"}],
@@ -418,49 +418,58 @@ class SteamFilterTests(unittest.TestCase):
         page = steam_results(steam_row("111", today, 500))
         with mock.patch.object(common, "get_json", side_effect=[page, steam_results()]), \
                 mock.patch.object(steam, "steam_app_details", return_value=base):
-            return steam.source_steam({}, [], 120, min_reviews)
+            return steam.source_steam({}, [], 10)
 
     def test_popular_game_kept(self):
         self.assertEqual([o.title for o in self.run_steam({})], ["Real Game"])
 
-    def test_junk_titles_genres_and_unreviewed_games_skipped(self):
+    def test_junk_titles_and_genres_skipped(self):
         for extra in ({"name": "Bus Terminal Simulator: Prologue"}, {"name": "DeskHugs: Desktop Friends"},
                       {"name": "Pixel Pause: Color by Number"}, {"name": "Mini Legends Idle"},
-                      {"genres": [{"description": "Free to Play"}, {"description": "Utilities"}]},
-                      {"recommendations": {"total": 12}}, {"recommendations": None}):
+                      {"genres": [{"description": "Free to Play"}, {"description": "Utilities"}]}):
             self.assertEqual(self.run_steam(extra), [], extra)
 
-    def test_search_row_review_count_skips_details_call(self):
+    def test_unreviewed_games_checked_seen_skipped(self):
         today = datetime.now(timezone.utc).strftime("%d %b, %Y")
-        page = steam_results(steam_row("111", today, 12), steam_row("222", today, 1500), steam_row("333", today, 900))
+        page = steam_results(steam_row("111", today), steam_row("222", today, 1500), steam_row("333", today, 900))
         with mock.patch.object(common, "get_json", side_effect=[page, steam_results()]), \
                 mock.patch.object(steam, "steam_app_details", return_value=None) as app_details:
-            steam.source_steam({"steam:333": {}}, [], 120, 100)
-        self.assertEqual([c.args[0] for c in app_details.call_args_list], ["222"])
+            steam.source_steam({"steam:333": {}}, [], 10)
+        self.assertEqual([c.args[0] for c in app_details.call_args_list], ["111", "222"])
+
+    def test_paging_stops_at_ten_day_cutoff(self):
+        today = datetime.now(timezone.utc).date()
+        recent = steam_results(*(steam_row(str(i), (today - timedelta(days=2)).strftime("%d %b, %Y")) for i in range(1, 4)))
+        older = steam_results(steam_row("50", (today - timedelta(days=9)).strftime("%d %b, %Y")),
+                              steam_row("60", (today - timedelta(days=11)).strftime("%d %b, %Y")))
+        with mock.patch.object(common, "get_json", side_effect=[recent, older]) as get_json, \
+                mock.patch.object(steam, "steam_app_details", return_value=None) as app_details:
+            steam.source_steam({}, [], 10)
+        self.assertEqual(get_json.call_count, 2)
+        self.assertEqual([c.args[0] for c in app_details.call_args_list], ["1", "2", "3", "50"])
 
     def test_throttled_details_reported_and_stop(self):
         today = datetime.now(timezone.utc).strftime("%d %b, %Y")
         page = steam_results(*(steam_row(str(i), today, 500) for i in range(1, 6)))
         problems = []
         with mock.patch.object(common, "get_json", side_effect=[page, steam_results()] + [None] * 5):
-            self.assertEqual(steam.source_steam({}, problems, 120, 100), [])
+            self.assertEqual(steam.source_steam({}, problems, 10), [])
         self.assertTrue(any("sınırladı" in p for p in problems), problems)
 
     def test_parse_search_rows(self):
         rows = steam.parse_search_rows(steam_row("42", "7 Dec, 2026", 1234) + steam_row("43", "Coming soon"))
         self.assertEqual(rows[0][0], "42")
         self.assertEqual(rows[0][1].isoformat(), "2026-12-07")
-        self.assertEqual(rows[0][2], 1234)
-        self.assertEqual(rows[1], ("43", None, 0))
+        self.assertEqual(rows[1], ("43", None))
 
     def test_empty_search_is_reported(self):
         problems = []
         with mock.patch.object(common, "get_json", return_value=steam_results()):
-            self.assertEqual(steam.source_steam({}, problems, 120), [])
+            self.assertEqual(steam.source_steam({}, problems, 10), [])
         self.assertTrue(any("arama sonucu boş" in p for p in problems))
 
-    def test_min_reviews_zero_keeps_unreviewed(self):
-        self.assertEqual(len(self.run_steam({"recommendations": None}, min_reviews=0)), 1)
+    def test_unreviewed_game_kept(self):
+        self.assertEqual(len(self.run_steam({"recommendations": None})), 1)
 
 
 def giveaway_api(section_props=None, sections=None, catalog=None):
