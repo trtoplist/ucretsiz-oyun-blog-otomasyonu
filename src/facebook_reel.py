@@ -1,0 +1,193 @@
+"""Short vertical video (Reel) for the Facebook Page, built from the story image's pieces.
+
+9 seconds, 1080x1920, 30 fps, H.264 + AAC 48 kHz: what Meta asks for Reels. The cover grows in and
+then zooms slowly, the store logo and title come in, "ÜCRETSİZ" pops, then the old price, the last
+day and the "link is in the Page's post" note (a Reel cannot carry a link). The sound is generated
+here by ffmpeg (a soft chord and a chime), so there is no music and no copyright question.
+
+Frames are drawn with Pillow and piped to ffmpeg, which must be on PATH (it is on GitHub's
+ubuntu runners; the workflow installs it if not).
+"""
+from __future__ import annotations
+
+import math
+import shutil
+import subprocess
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+from .facebook_story import (GREEN, GREY, H, RED, SUPPORTED, W, WHITE, YELLOW, background, end_text,
+                             fit_title, font, rounded, tr_upper)
+from .store_badge import LOGO_DIR, badge_for, download_image
+
+FPS = 30
+DURATION = 9.0
+BG = (8, 10, 18)
+# soft A-major chord with a slow swell, a chime when "ÜCRETSİZ" pops and a lighter one for the link note
+AUDIO = ("aevalsrc='0.05*(sin(2*PI*220*t)+0.7*sin(2*PI*277.18*t)+0.6*sin(2*PI*329.63*t))"
+         "*(0.6+0.4*sin(2*PI*0.25*t))*min(1,t/1.0)*min(1,(9-t)/0.6)"
+         "+if(gte(t,2.2),0.32*exp(-(t-2.2)*4)*(sin(2*PI*1318.5*(t-2.2))+0.5*sin(2*PI*1975.5*(t-2.2))),0)"
+         "+if(gte(t,4.6),0.18*exp(-(t-4.6)*5)*sin(2*PI*1760*(t-4.6)),0)':s=48000:d=9")
+
+
+def _ease(x: float) -> float:
+    x = min(max(x, 0.0), 1.0)
+    return 1 - (1 - x) ** 3
+
+
+def _pop(x: float) -> float:
+    """Ease with a small overshoot."""
+    x = min(max(x, 0.0), 1.0)
+    return 1 + 2.9 * (x - 1) ** 3 + 1.9 * (x - 1) ** 2
+
+
+def _text(text: str, fnt, fill) -> Image.Image:
+    left, top, right, bottom = ImageDraw.Draw(Image.new("RGBA", (1, 1))).textbbox((0, 0), text, font=fnt)
+    im = Image.new("RGBA", (right - left + 8, bottom - top + 8), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((4 - left, 4 - top), text, font=fnt, fill=fill)
+    return im
+
+
+def _pill(text: str, fnt, fill, color, pad_x: int = 44, pad_y: int = 22) -> Image.Image:
+    left, top, right, bottom = ImageDraw.Draw(Image.new("RGBA", (1, 1))).textbbox((0, 0), text, font=fnt)
+    w, h = right - left + 2 * pad_x, bottom - top + 2 * pad_y
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=fill)
+    draw.text((pad_x - left, pad_y - top), text, font=fnt, fill=color)
+    return im
+
+
+def _put(frame: Image.Image, im: Image.Image, cx: float, cy: float, alpha: float = 1.0,
+         scale: float = 1.0, dy: float = 0.0) -> None:
+    if alpha <= 0:
+        return
+    if scale != 1.0:
+        im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))), Image.LANCZOS)
+    if alpha < 1:
+        im = im.copy()
+        im.putalpha(im.getchannel("A").point(lambda v: int(v * alpha)))
+    frame.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2 + dy)))
+
+
+def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None):
+    """Yield the video's RGB frames."""
+    cover = cover.convert("RGB")
+    bg = background(cover)
+    header = _pill("BEDAVA OYUN ALARMI", font("InterDisplay-Black.otf", 56), RED, WHITE)
+
+    scale = min(960 / cover.width, 560 / cover.height)
+    cw, ch = max(1, int(cover.width * scale)), max(1, int(cover.height * scale))
+    cover_top = 250 + header.height + 60
+    shadow = Image.new("RGBA", (cw + 80, ch + 80), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle((40, 50, cw + 40, ch + 50), radius=28, fill=(0, 0, 0, 170))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(18))
+
+    # same column as the story image: store, title, ÜCRETSİZ, old price, last day
+    items: list[tuple[Image.Image, float, float]] = []  # (layer, centre y, start time)
+    y = cover_top + ch + 34
+    spec = badge_for(info.get("store", ""))
+    logo_path = LOGO_DIR / f"{spec[0]}.png" if spec else None
+    if logo_path is not None and logo_path.is_file():
+        logo = Image.open(logo_path).convert("RGBA")
+        logo = logo.resize((logo.width * 96 // logo.height, 96), Image.LANCZOS)
+        items.append((logo, y + 48, 0.9))
+        y += 96 + 40
+    elif info.get("store"):
+        badge = _pill(tr_upper(info["store"]), font("Inter-Bold.otf", 44), (30, 34, 46), WHITE)
+        items.append((badge, y + 16 + badge.height / 2, 0.9))
+        y += 16 + badge.height + 30
+    title = info.get("title", "") if SUPPORTED.fullmatch(info.get("title", "")) else ""
+    if title:
+        lines, title_font = fit_title(ImageDraw.Draw(Image.new("RGBA", (1, 1))), title, 960)
+        for i, line in enumerate(lines):
+            im = _text(line, title_font, WHITE)
+            items.append((im, y + im.height / 2, 1.3 + 0.12 * i))
+            y += im.height + 10
+    y += 26
+    free = _text("ÜCRETSİZ", font("InterDisplay-Black.otf", 150), GREEN)
+    free_y = y + free.height / 2
+    y += free.height + 14
+    free_to_play = info.get("timed") == "0"
+    if info.get("price") and not free_to_play:
+        price = _text(f"Normal fiyatı {info['price']}", font("Inter-Bold.otf", 50), GREY)
+        items.append((price, y + price.height / 2, 3.1))
+        y += price.height + 24
+    last = _text(end_text(end, free_to_play), font("Inter-Bold.otf", 56), YELLOW)
+    items.append((last, y + last.height / 2, 3.6))
+    note = _pill("LİNK SAYFADAKİ GÖNDERİDE", font("InterDisplay-Black.otf", 46), WHITE, (12, 14, 22))
+    url = _text("facebook.com/BedavaOyunAlarmi", font("Inter-SemiBold.otf", 38), GREY)
+
+    dark = Image.new("RGBA", (W, H), (*BG, 255))
+    for n in range(int(FPS * DURATION)):
+        t = n / FPS
+        frame = bg.copy()
+        k = _ease(t / 0.5)
+        _put(frame, header, W / 2, 250 + header.height / 2, k, dy=-60 * (1 - k))
+        k = _ease((t - 0.15) / 0.7)
+        if k > 0:
+            # slow zoom inside the card over the whole clip
+            z = 1.0 + 0.12 * t / DURATION
+            sw, sh = cover.width / z, cover.height / z
+            x0, y0 = (cover.width - sw) / 2, (cover.height - sh) * 0.45
+            art = rounded(cover.resize((cw, ch), Image.LANCZOS, box=(x0, y0, x0 + sw, y0 + sh)), 28)
+            s = 0.85 + 0.15 * k
+            _put(frame, shadow, W / 2, cover_top + ch / 2 + 10, k, scale=s)
+            _put(frame, art, W / 2, cover_top + ch / 2, k, scale=s)
+        for layer, cy, start in items:
+            k = _ease((t - start) / 0.5)
+            _put(frame, layer, W / 2, cy, k, dy=30 * (1 - k))
+        if t >= 2.2:
+            s = 0.3 + 0.7 * _pop((t - 2.2) / 0.45)
+            if t > 3.0:
+                s *= 1 + 0.035 * math.sin((t - 3.0) * 2 * math.pi / 1.4)
+            _put(frame, free, W / 2, free_y, min(1.0, (t - 2.2) / 0.2), scale=s)
+        k = _ease((t - 4.6) / 0.6)
+        _put(frame, note, W / 2, 1590 + note.height / 2, k, dy=120 * (1 - k))
+        _put(frame, url, W / 2, 1718 + url.height / 2, _ease((t - 5.0) / 0.5))
+        fade = max(0.0, (t - (DURATION - 0.4)) / 0.4)
+        if fade:
+            frame = Image.blend(frame, dark, fade * 0.85)
+        yield frame.convert("RGB")
+
+
+def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None = None) -> bytes:
+    """MP4 bytes of the Reel for one offer. Raises RuntimeError when ffmpeg fails or is missing."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise RuntimeError("ffmpeg yok")
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "reel.mp4"
+        cmd = [ffmpeg, "-y", "-loglevel", "error",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+               "-f", "lavfi", "-i", AUDIO,
+               "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+               "-profile:v", "high", "-g", str(FPS * 2), "-keyint_min", str(FPS * 2), "-sc_threshold", "0",
+               "-flags", "+cgop", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+               "-movflags", "+faststart", "-shortest", str(out)]
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        assert proc.stdin is not None
+        try:
+            for frame in frames(cover, info, end):
+                proc.stdin.write(frame.tobytes())
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        _, err = proc.communicate(timeout=300)
+        if proc.returncode != 0 or not out.is_file():
+            raise RuntimeError(f"ffmpeg hatası: {err.decode(errors='replace')[-300:]}")
+        return out.read_bytes()
+
+
+def reel_video(info: dict[str, str], end: datetime | None = None) -> bytes | None:
+    """Download the offer's cover and make the Reel, or None when that is not possible."""
+    cover = download_image(info.get("image", ""))
+    if cover is None:
+        return None
+    try:
+        return render_reel(cover, info, end)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return None

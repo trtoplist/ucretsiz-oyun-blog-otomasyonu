@@ -20,6 +20,12 @@ vertical image from src/facebook_story.py, uploaded as an unpublished photo and 
 with /photo_stories. Page stories through the API can only be a photo or video (no link sticker),
 so the image says the link is in the Page's post. A story that fails is reported, not retried.
 
+Each new post also goes out as a Reel (config facebook_reel_enabled, true by default): a 9-second
+vertical video from src/facebook_reel.py (made with ffmpeg in the workflow, no music), uploaded
+with the Reels API (/video_reels start, upload to rupload.facebook.com, finish as PUBLISHED). A Reel
+cannot carry a clickable link either, so its text says the link is in the Page's post. A Reel that
+fails is reported, not retried.
+
 The first run only records the posts that are already live, so the Page is not flooded with old
 posts. A shared timed offer that ends within 24 hours gets one "son şans" post.
 """
@@ -38,6 +44,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from .facebook_reel import reel_video
 from .facebook_story import story_image
 from .store_badge import cover_with_badge
 from .telegram_share import end_time, live_posts, parse_post
@@ -46,6 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SENT_PATH = ROOT / "data" / "facebook_sent.json"
 GRAPH = "https://graph.facebook.com/v27.0"
+RUPLOAD = "https://rupload.facebook.com/video-upload/v27.0"
 MAX_PER_RUN = 3
 REMINDER_WINDOW = timedelta(hours=24)
 REMINDER_MIN_AGE = timedelta(hours=6)
@@ -264,6 +272,52 @@ def post_story(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, st
     return False, error_text(result)
 
 
+def reel_text(info: dict[str, str]) -> str:
+    store = info.get("store", "").strip()
+    where = STORE_LOCATIVE.get(store.lower(), f"{store} mağazasında" if store else "")
+    lines = [f"🎮 {info['title']} şu an {where} ÜCRETSİZ!".replace("  ", " ")]
+    end = end_time(info)
+    if end:
+        lines.append(f"⏰ Son gün: {tr_date(end)} (TR saati)")
+    lines += ["👉 Nasıl alınır? Link sayfamızdaki gönderide.", "", hashtags(info) + " #Reels"]
+    return "\n".join(lines)
+
+
+def upload_video(token: str, video_id: str, video: bytes) -> dict[str, Any]:
+    """The video bytes to Facebook's upload host (Reels API step 2). The token is sent in headers only."""
+    if not video_id.isdigit():
+        return {"error": {"message": "geçersiz video kimliği"}}
+    params = {k: v for k, v in auth_params(token).items() if k != "access_token"}
+    try:
+        response = requests.post(f"{RUPLOAD}/{video_id}", params=params, data=video, timeout=180,
+                                 headers={"Authorization": f"OAuth {token}", "offset": "0",
+                                          "file_size": str(len(video)), "Content-Type": "application/octet-stream"})
+        payload = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        return {"error": {"message": f"network error {type(exc).__name__}"}}
+    return payload if isinstance(payload, dict) else {"error": {"message": "unexpected response"}}
+
+
+def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str]:
+    """The offer's video as a Reel on page_id only: start, upload, publish."""
+    video = reel_video(info, end_time(info))
+    if video is None:
+        return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)"
+    start = graph_call("POST", f"{page_id}/video_reels", token, {"upload_phase": "start"})
+    video_id = str(start.get("video_id") or "")
+    if not video_id:
+        return False, f"Reels başlatılamadı: {error_text(start)}"
+    uploaded = upload_video(token, video_id, video)
+    if not uploaded.get("success"):
+        return False, f"video yüklenemedi: {error_text(uploaded)}"
+    result = graph_call("POST", f"{page_id}/video_reels", token,
+                        {"upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
+                         "description": reel_text(info)})
+    if result.get("success"):
+        return True, str(result.get("post_id") or video_id)
+    return False, f"Reels yayımlanamadı: {error_text(result)}"
+
+
 def save_state(state: dict[str, Any]) -> None:
     SENT_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = SENT_PATH.with_suffix(".json.tmp")
@@ -346,6 +400,20 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
     link_in_comment = config.get("facebook_link_in_comment", True) is not False
 
     story_enabled = config.get("facebook_story_enabled", True) is not False
+    reel_enabled = config.get("facebook_reel_enabled", True) is not False
+
+    if os.environ.get("FACEBOOK_REEL_TEST") == "1":
+        newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
+        if newest is None:
+            print("Blogda yayındaki yazı yok; örnek Reels paylaşılamadı.", file=sys.stderr)
+            return 1
+        info = parse_post(newest)
+        print(f"ÖRNEK REELS: {info['title']}\n{reel_text(info)}")
+        if dry_run:
+            return 0
+        ok, detail = post_reel(token, page_id, info)
+        print("Örnek Reels Facebook'ta paylaşıldı." if ok else f"Facebook Reels hatası: {detail}")
+        return 0 if ok else 1
 
     if os.environ.get("FACEBOOK_STORY_TEST") == "1":
         newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
@@ -414,6 +482,15 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
                 else:
                     failures += 1
                     print(f"Facebook hikâyesi paylaşılamadı ({info['title']}): {story_detail}", file=sys.stderr)
+            if reel_enabled:
+                reel_ok, reel_detail = post_reel(token, page_id, info)
+                sent[info["id"]]["reel" if reel_ok else "reel_error"] = reel_detail
+                save_state(state)
+                if reel_ok:
+                    print(f"Facebook Reels paylaşıldı: {info['title']}")
+                else:
+                    failures += 1
+                    print(f"Facebook Reels paylaşılamadı ({info['title']}): {reel_detail}", file=sys.stderr)
             if problem:
                 failures += 1
                 print(f"Link yorumu eklenemedi, sonraki çalışmada denenecek ({info['title']}): {problem}", file=sys.stderr)
