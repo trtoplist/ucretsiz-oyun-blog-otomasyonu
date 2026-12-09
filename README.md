@@ -17,7 +17,7 @@ Canlı örnek: blog [freesteamkeyalma.blogspot.com](https://freesteamkeyalma.blo
  (06:00, 12:00, 20:00)                                     (2 saatte bir)
 ```
 
-1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 20:00'de mağazaları tarar (bu saatlerde Telegram iş akışı tarafından başlatılır) ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; çalışma başına en fazla `max_posts_per_run` taslak üretir.
+1. **`Ücretsiz oyunları kontrol et`** (`.github/workflows/daily-check.yml`) her gün Türkiye saatiyle 06:00, 12:00 ve 20:00'de mağazaları tarar (bu saatlerde Telegram iş akışı tarafından başlatılır) ve yeni bir oyun bulursa Blogger'da **taslak** oluşturur. Hiçbir şeyi kendiliğinden yayımlamaz; Epic ve GOG'da bulunan her oyun için taslak açar; Steam'de çalışma başına en fazla `steam_max_drafts_per_run` taslak üretir, kalanlar sonraki çalışmalarda gelir.
 2. Taslağı Blogger'da kontrol edip **siz yayımlarsınız**.
 3. **`Blog yazılarını Telegram'da paylaş`** (`.github/workflows/telegram-share.yml`) 2 saatte bir (00:00, 02:00 … 22:00; cron-job.org tetikler, aşağıya bakın) blogdaki **yayındaki** yazıları okur; daha önce paylaşılmamış olanı kanala gönderir. Taslaklar asla paylaşılmaz. Süreli bir oyunun bitmesine 24 saatten az kaldığında kanala bir kez "son şans" hatırlatması atar (paylaşımın yanıtı olarak).
 
@@ -155,7 +155,7 @@ GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor.
 | `enabled_sources` | `["epic", "gog", "steam"]` | Taranacak kaynaklar. |
 | `publishing_enabled` | `true` | `false` olursa taslak üretimi kapanır (tarama yine çalışır). |
 | `draft_only` | `true` | Güvenlik kilidi; `true` değilse program çalışmaz. Yazılar her zaman taslaktır. |
-| `max_posts_per_run` | `3` | Bir çalıştırmada en fazla kaç taslak oluşturulacağı. |
+| `steam_max_drafts_per_run` | `5` | Bir çalıştırmada en fazla kaç Steam taslağı oluşturulacağı (Epic ve GOG için sınır yok). |
 | `campaign_safety_hours` | `2` | Bitmesine bu kadar saatten az kalan teklif taslak yapılmaz. |
 | `steam_recent_release_days` | `10` | Steam F2P oyunları için en fazla kaç gün önce çıkmış olmalı. |
 | `timezone` | `Europe/Istanbul` | Blog yazısındaki tarihlerin saat dilimi. |

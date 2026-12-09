@@ -7,7 +7,7 @@
     "steam"
   ],
   "steam_recent_release_days": 10,
-  "max_posts_per_run": 3,
+  "steam_max_drafts_per_run": 5,
   "campaign_safety_hours": 2,
   "draft_only": true,
   "telegram_enabled": true,

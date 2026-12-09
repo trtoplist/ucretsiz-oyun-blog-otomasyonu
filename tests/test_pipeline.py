@@ -65,7 +65,7 @@ class MainTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.seen_path, self.config_path = root / "data" / "seen.json", root / "config.json"
-        self.config = {"publishing_enabled": True, "draft_only": True, "max_posts_per_run": 1,
+        self.config = {"publishing_enabled": True, "draft_only": True, "steam_max_drafts_per_run": 1,
                        "enabled_sources": ["gog"], "timezone": "Europe/Istanbul", "campaign_safety_hours": 2}
         self.config_path.write_text(json.dumps(self.config), encoding="utf-8")
         patches = [mock.patch.object(pipeline, "SEEN_PATH", self.seen_path),
@@ -115,8 +115,6 @@ class MainTests(unittest.TestCase):
 
     def test_seen_saved_even_if_later_draft_crashes(self):
         a, b = offer("gog:1"), offer("gog:2")
-        self.config["max_posts_per_run"] = 2
-        self.config_path.write_text(json.dumps(self.config), encoding="utf-8")
         calls = []
 
         def create(s, blog, o, c, l):
@@ -131,6 +129,20 @@ class MainTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pipeline.main([])
         self.assertIn("gog:1", self.state()["seen"])  # no duplicate draft for gog:1 next run
+
+    def test_only_steam_is_capped(self):
+        steam_offers = [offer(f"steam:{i}", "Steam", f"https://store.steampowered.com/app/{i}/", is_timed=False)
+                        for i in (1, 2)]
+        offers = [offer("gog:1"), offer("gog:2"), *steam_offers, offer("gog:3")]
+        created = []
+        with mock.patch.object(pipeline, "fetch_offers", return_value=(offers, [])), \
+                mock.patch.object(pipeline, "translate_description", side_effect=lambda t, u: (t, 0, "Mağazanın Türkçe açıklaması")), \
+                mock.patch.object(pipeline, "english_description", side_effect=lambda t, u: (t, 0)), \
+                mock.patch.object(pipeline, "blogger_service", return_value=object()), \
+                mock.patch.object(pipeline, "create_draft", side_effect=lambda s, b, o, c, l: created.append(o.id) or "ok"):
+            self.assertEqual(pipeline.main([]), 0)
+        self.assertEqual(sorted(created), ["gog:1", "gog:2", "gog:3", "steam:1"])
+        self.assertNotIn("steam:2", self.state()["seen"])
 
     def test_dry_run_touches_nothing(self):
         with mock.patch.object(pipeline, "fetch_offers", return_value=([offer("gog:1")], [])), \
