@@ -435,18 +435,20 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         return 0 if ok and not problem else 1
 
     if os.environ.get("FACEBOOK_REEL_COMMENT_LATEST") == "1":
-        # one-off: the link comment on the newest Reel, if it is about the newest blog post
-        newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
+        # one-off: the link comment on the newest Reel, for the blog post its text names
         reels = graph_call("GET", f"{page_id}/video_reels", token, {"fields": "id,description", "limit": "1"})
         reel = (reels.get("data") or [{}])[0]
-        if newest is None or not reel.get("id"):
-            print(f"Reels ya da blog yazısı bulunamadı: {error_text(reels)}", file=sys.stderr)
+        if not reel.get("id"):
+            print(f"Reels bulunamadı: {error_text(reels)}", file=sys.stderr)
             return 1
-        info = parse_post(newest)
+        text = str(reel.get("description") or "")
+        matches = [parse_post(p) for p in posts]
+        matches = [i for i in matches if i["title"] and f"🎮 {i['title']} " in text]
+        if len(matches) != 1:
+            print(f"Son Reels ({reel['id']}) tek bir blog yazısıyla eşleşmedi; yorum yazılmadı.", file=sys.stderr)
+            return 1
+        info = matches[0]
         info["url"] = https_url(info["url"])
-        if info["title"] not in str(reel.get("description") or ""):
-            print(f"Son Reels ({reel['id']}) en yeni yazıya ({info['title']}) ait değil; yorum yazılmadı.", file=sys.stderr)
-            return 1
         if dry_run:
             print(f"KURU: {reel['id']} -> {comment_text(info)}")
             return 0
