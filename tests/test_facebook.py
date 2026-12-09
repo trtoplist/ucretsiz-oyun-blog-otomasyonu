@@ -41,7 +41,8 @@ class MainTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.sent_path, self.config_path = root / "data" / "facebook_sent.json", root / "config.json"
-        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE}), encoding="utf-8")
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE,
+                                                "facebook_story_enabled": False}), encoding="utf-8")
         for p in [mock.patch.object(facebook_share, "SENT_PATH", self.sent_path),
                   mock.patch.object(facebook_share, "CONFIG_PATH", self.config_path),
                   mock.patch.object(facebook_share, "cover_with_badge", return_value=b"jpg"),
@@ -126,6 +127,35 @@ class MainTests(unittest.TestCase):
         self.assertEqual(record["comment_id"], "c9")
         self.assertNotIn("comment_pending", record)
 
+    def enable_story(self):
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE}), encoding="utf-8")
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {}}))
+
+    def test_new_post_also_goes_to_page_story(self):
+        self.enable_story()
+        with mock.patch.object(facebook_share, "story_image", return_value=b"story") as draw, \
+                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"id": "up1"},
+                           {"success": True, "post_id": "st1"}) as call:
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
+        self.assertEqual(draw.call_args[0][0]["title"], "Die Young")
+        upload, story = call.call_args_list[3], call.call_args_list[4]
+        self.assertEqual(upload[0][1], f"{PAGE}/photos")
+        self.assertEqual(upload[0][3], {"published": "false"})
+        self.assertEqual(upload[1]["photo"], b"story")
+        self.assertEqual((story[0][1], story[0][3]), (f"{PAGE}/photo_stories", {"photo_id": "up1"}))
+        self.assertEqual(json.loads(self.sent_path.read_text())["sent"]["p1"]["story"], "st1")
+
+    def test_failed_story_keeps_post_and_reports(self):
+        self.enable_story()
+        with mock.patch.object(facebook_share, "story_image", return_value=None), \
+                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}) as call:
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
+        self.assertEqual(call.call_count, 3)  # no upload without an image
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertEqual(record["post_id"], f"{PAGE}_5")
+        self.assertIn("story_error", record)
+
     def test_comment_never_goes_to_another_pages_post(self):
         ok, detail = facebook_share.add_link_comment("t", PAGE, "999_1", {"title": "x", "url": "https://e.com"})
         self.assertFalse(ok)
@@ -136,6 +166,19 @@ class MainTests(unittest.TestCase):
         call.assert_not_called()
         self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": ""}))
         self.assertEqual(facebook_share.main([], service=mock.Mock()), 0)
+
+
+class StoryImageTests(unittest.TestCase):
+    def test_story_is_vertical_jpeg_for_each_store_and_any_title(self):
+        import io
+        from PIL import Image
+        from src.facebook_story import render_story
+        cover = Image.new("RGB", (460, 215), (40, 90, 160))
+        end = datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)
+        for store, title in [("Steam", "牛来沉默"), ("Epic Games", "A " * 60), ("GOG", "Die Young"), ("Other", "İğüşöç")]:
+            data = render_story(cover, {"title": title, "store": store, "price": "₺99,00", "timed": "1"}, end)
+            image = Image.open(io.BytesIO(data))
+            self.assertEqual((image.format, image.size), ("JPEG", (1080, 1920)))
 
 
 class SecurityTests(unittest.TestCase):

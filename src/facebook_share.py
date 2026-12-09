@@ -15,6 +15,11 @@ By default (config facebook_link_in_comment, true) the post body has no link: it
 Pages do it (Facebook shows posts with outbound links to fewer people). Needs pages_manage_engagement.
 A comment that fails is retried on later runs.
 
+Each new post also goes to the Page's story (config facebook_story_enabled, true by default): a
+vertical image from src/facebook_story.py, uploaded as an unpublished photo and then published
+with /photo_stories. Page stories through the API can only be a photo or video (no link sticker),
+so the image says the link is in the Page's post. A story that fails is reported, not retried.
+
 The first run only records the posts that are already live, so the Page is not flooded with old
 posts. A shared timed offer that ends within 24 hours gets one "son şans" post.
 """
@@ -33,6 +38,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from .facebook_story import story_image
 from .store_badge import cover_with_badge
 from .telegram_share import end_time, live_posts, parse_post
 
@@ -243,6 +249,21 @@ def retry_comments(token: str, page_id: str, sent: dict[str, Any], state: dict[s
     return failures
 
 
+def post_story(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str]:
+    """The offer's vertical story image as a Page story, only to page_id."""
+    image = story_image(info, end_time(info))
+    if image is None:
+        return False, "hikâye görseli çizilemedi (kapak indirilemedi)"
+    photo = graph_call("POST", f"{page_id}/photos", token, {"published": "false"}, photo=image)
+    if not photo.get("id"):
+        return False, f"görsel yüklenemedi: {error_text(photo)}"
+    result = graph_call("POST", f"{page_id}/photo_stories", token, {"photo_id": str(photo["id"])})
+    story = result.get("post_id") or result.get("id")
+    if result.get("success") or story:
+        return True, str(story or photo["id"])
+    return False, error_text(result)
+
+
 def save_state(state: dict[str, Any]) -> None:
     SENT_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = SENT_PATH.with_suffix(".json.tmp")
@@ -324,6 +345,21 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
     now_dt = datetime.now(timezone.utc)
     link_in_comment = config.get("facebook_link_in_comment", True) is not False
 
+    story_enabled = config.get("facebook_story_enabled", True) is not False
+
+    if os.environ.get("FACEBOOK_STORY_TEST") == "1":
+        newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
+        if newest is None:
+            print("Blogda yayındaki yazı yok; örnek hikâye paylaşılamadı.", file=sys.stderr)
+            return 1
+        info = parse_post(newest)
+        print(f"ÖRNEK HİKÂYE: {info['title']}")
+        if dry_run:
+            return 0
+        ok, detail = post_story(token, page_id, info)
+        print("Örnek hikâye Facebook'ta paylaşıldı." if ok else f"Facebook hikâye hatası: {detail}")
+        return 0 if ok else 1
+
     if os.environ.get("FACEBOOK_TEST_LATEST") == "1":
         newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
         if newest is None:
@@ -369,6 +405,15 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
             sent[info["id"]] = {"title": info["title"], "url": info["url"], "sent_at": now_dt.isoformat(), **record}
             save_state(state)
             print(f"Facebook'ta paylaşıldı: {info['title']}")
+            if story_enabled:
+                story_ok, story_detail = post_story(token, page_id, info)
+                sent[info["id"]]["story" if story_ok else "story_error"] = story_detail
+                save_state(state)
+                if story_ok:
+                    print(f"Facebook hikâyesi paylaşıldı: {info['title']}")
+                else:
+                    failures += 1
+                    print(f"Facebook hikâyesi paylaşılamadı ({info['title']}): {story_detail}", file=sys.stderr)
             if problem:
                 failures += 1
                 print(f"Link yorumu eklenemedi, sonraki çalışmada denenecek ({info['title']}): {problem}", file=sys.stderr)

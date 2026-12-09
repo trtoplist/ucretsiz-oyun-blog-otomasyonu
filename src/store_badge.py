@@ -70,9 +70,9 @@ def draw_badge(cover: Image.Image, store: str) -> Image.Image:
     return image.convert("RGB")
 
 
-def cover_with_badge(image_url: str, store: str) -> bytes | None:
-    """Download the cover and return JPEG bytes with the store badge, or None to send the URL as is."""
-    if not image_url or badge_for(store) is None:
+def download_image(image_url: str) -> Image.Image | None:
+    """The cover image (at most MAX_DOWNLOAD bytes), or None if it cannot be fetched or read."""
+    if not image_url:
         return None
     try:
         response = requests.get(image_url, timeout=30, headers={"User-Agent": USER_AGENT}, stream=True)
@@ -83,6 +83,16 @@ def cover_with_badge(image_url: str, store: str) -> bytes | None:
         cover = Image.open(io.BytesIO(data))
         cover.load()
     except (requests.RequestException, UnidentifiedImageError, OSError, ValueError):
+        return None
+    return cover
+
+
+def cover_with_badge(image_url: str, store: str) -> bytes | None:
+    """Download the cover and return JPEG bytes with the store badge, or None to send the URL as is."""
+    if not image_url or badge_for(store) is None:
+        return None
+    cover = download_image(image_url)
+    if cover is None:
         return None
     if cover.width > MAX_WIDTH:
         cover = cover.resize((MAX_WIDTH, cover.height * MAX_WIDTH // cover.width), Image.LANCZOS)
