@@ -377,7 +377,8 @@ def main(argv: list[str] | None = None) -> int:
         if offer.thumbnail and not is_https_url(offer.thumbnail, image_hosts):
             offer.thumbnail = ""
         safe.append(offer)
-    max_posts = int(config.get("max_posts_per_run", 3))
+    # Only Steam is capped: its F2P feed brings many games a day. Epic/GOG giveaways are few and time-limited.
+    steam_max = int(config.get("steam_max_drafts_per_run", 5))
     tz_name = config.get("timezone", "Europe/Istanbul")
 
     if dry_run:
@@ -409,10 +410,11 @@ def main(argv: list[str] | None = None) -> int:
     used_today = int(usage.get(usage_day, 0))
     failures: dict[str, int] = state.setdefault("translation_failures", {})
     translated_safe: list[Offer] = []
+    steam_taken = 0
     for offer in safe:
         # Limit is applied after translation: an untranslatable offer must not occupy the slot of a good one.
-        if len(translated_safe) >= max_posts:
-            break
+        if offer.store == "Steam" and steam_taken >= steam_max:
+            continue  # left unseen: drafted on a later run
         source_text = offer.description
         translated, charged, status = translate_description(source_text, used_today)
         used_today += charged
@@ -432,6 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         offer.description = translated
         offer.translation_status = status
         translated_safe.append(offer)
+        steam_taken += offer.store == "Steam"
     safe = translated_safe
     state["translation_usage"] = {usage_day: used_today}
     print(f"Resmî kaynaklardan Türkçe taslağa uygun yeni teklifler: {len(safe)}")
