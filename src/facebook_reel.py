@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import shutil
+import sys
 import subprocess
 import tempfile
 from datetime import datetime
@@ -186,8 +187,10 @@ def reel_video(info: dict[str, str], end: datetime | None = None) -> bytes | Non
     """Download the offer's cover and make the Reel, or None when that is not possible."""
     cover = download_image(info.get("image", ""))
     if cover is None:
+        print("Reels: kapak indirilemedi", file=sys.stderr)
         return None
     try:
         return render_reel(cover, info, end)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(f"Reels: video üretilemedi: {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
