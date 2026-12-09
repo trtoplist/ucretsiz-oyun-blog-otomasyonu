@@ -169,17 +169,23 @@ def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None =
                "-profile:v", "high", "-g", str(FPS * 2), "-keyint_min", str(FPS * 2), "-sc_threshold", "0",
                "-flags", "+cgop", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
                "-movflags", "+faststart", "-shortest", str(out)]
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-        assert proc.stdin is not None
-        try:
-            for frame in frames(cover, info, end):
-                proc.stdin.write(frame.tobytes())
-            proc.stdin.close()
-        except BrokenPipeError:
-            pass
-        _, err = proc.communicate(timeout=300)
+        log = Path(tmp) / "ffmpeg.log"
+        with log.open("wb") as err_file:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err_file)
+            assert proc.stdin is not None
+            try:
+                for frame in frames(cover, info, end):
+                    proc.stdin.write(frame.tobytes())
+            except BrokenPipeError:
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except BrokenPipeError:
+                    pass
+            proc.wait(timeout=300)
         if proc.returncode != 0 or not out.is_file():
-            raise RuntimeError(f"ffmpeg hatası: {err.decode(errors='replace')[-300:]}")
+            raise RuntimeError(f"ffmpeg hatası: {log.read_text(errors='replace')[-300:]}")
         return out.read_bytes()
 
 
