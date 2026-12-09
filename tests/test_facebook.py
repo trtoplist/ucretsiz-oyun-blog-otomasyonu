@@ -169,7 +169,7 @@ class MainTests(unittest.TestCase):
         with mock.patch.object(facebook_share, "reel_video", return_value=b"mp4") as make, \
                 mock.patch.object(facebook_share, "upload_video", return_value={"success": True}) as up, \
                 self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"},
-                           {"success": True, "post_id": "rl1"}) as call:
+                           {"success": True, "post_id": "rl1"}, {"from": {"id": PAGE}}, {"id": "rc1"}) as call:
             self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
         self.assertEqual(make.call_args[0][0]["title"], "Die Young")
         start, finish = call.call_args_list[3], call.call_args_list[4]
@@ -177,9 +177,20 @@ class MainTests(unittest.TestCase):
         self.assertEqual(up.call_args[0][1:], ("777", b"mp4"))
         self.assertEqual(finish[0][1], f"{PAGE}/video_reels")
         self.assertEqual(finish[0][3]["video_state"], "PUBLISHED")
-        self.assertIn("Link sayfamızdaki gönderide", finish[0][3]["description"])
+        self.assertIn("link ilk yorumda", finish[0][3]["description"])
         self.assertNotIn("http", finish[0][3]["description"])
-        self.assertEqual(json.loads(self.sent_path.read_text())["sent"]["p1"]["reel"], "rl1")
+        comment = call.call_args_list[6]
+        self.assertEqual(comment[0][1], "777/comments")
+        self.assertIn("https://", comment[0][3]["message"])
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertEqual(record["reel"], "777")
+        self.assertNotIn("reel_comment_error", record)
+
+    def test_reel_comment_never_on_another_pages_video(self):
+        with mock.patch.object(facebook_share, "graph_call", side_effect=[{"from": {"id": "999"}}]) as call:
+            ok, _ = facebook_share.comment_on_reel("t", PAGE, "777", {"title": "x", "url": "https://e.com"})
+        self.assertFalse(ok)
+        self.assertEqual(call.call_count, 1)  # only the owner check
 
     def test_failed_reel_keeps_post_and_reports(self):
         self.enable_reel()
