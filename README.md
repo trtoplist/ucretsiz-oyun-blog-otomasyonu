@@ -35,7 +35,7 @@ Yalnızca mağazaların kendi verisi kullanılır; GamerPower gibi aracı sitele
 | Kaynak | Ne alınır | Not |
 | --- | --- | --- |
 | **Epic Games Store** (`epic`) | Türkiye ücretsiz oyun/promosyon servisi | Yalnızca tam oyun (DLC/demo/paket değil), aktif, bitiş tarihi olan ve fiyatı gerçekten 0 olan teklifler. |
-| **Steam** (`steam`) | Türkiye Free-to-Play kataloğu + oyun detay API'si | Son `steam_recent_release_days` (120) günde çıkmış oyunlar. Prologue, masaüstü evcil hayvanı, idle/boyama ve yardımcı yazılımlar elenir. Oyunun en az `steam_min_reviews` (100) Steam incelemesi olmalı; eşiği sonra geçerse sonraki çalıştırmada taslak olur (`0` eşiği kapatır). |
+| **Steam** (`steam`) | Türkiye Free-to-Play kataloğu + oyun detay API'si | Son `steam_recent_release_days` (10) günde çıkmış ücretsiz oyunlar; arama bu tarihten eski sonuca gelince durur. İnceleme sayısı şartı yoktur. Prologue, masaüstü evcil hayvanı, idle/boyama ve yardımcı yazılımlar elenir. |
 | **GOG** (`gog`) | gog.com ana sayfasındaki hediye bandı (`GIVEAWAY_SECTION`), yedek olarak %100 indirimli katalog oyunları | GOG hediyeleri katalogda normal fiyatta görünür, bu yüzden ana sayfa bölümü okunur. Bitiş tarihi bu bölümden alınır. |
 
 Bu mağaza API'leri resmî olarak belgelenmiş sözleşmeler değildir. Bir mağaza yapısını değiştirirse o kaynak çalışma özetine not düşer, diğerleri çalışmaya devam eder; `dry_run` hangi parçanın bozulduğunu gösterir.
@@ -157,8 +157,7 @@ GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor.
 | `draft_only` | `true` | Güvenlik kilidi; `true` değilse program çalışmaz. Yazılar her zaman taslaktır. |
 | `max_posts_per_run` | `3` | Bir çalıştırmada en fazla kaç taslak oluşturulacağı. |
 | `campaign_safety_hours` | `2` | Bitmesine bu kadar saatten az kalan teklif taslak yapılmaz. |
-| `steam_recent_release_days` | `120` | Steam F2P oyunları için en fazla kaç gün önce çıkmış olmalı. |
-| `steam_min_reviews` | `100` | Steam F2P oyunu için en az inceleme sayısı (`0` kapatır). |
+| `steam_recent_release_days` | `10` | Steam F2P oyunları için en fazla kaç gün önce çıkmış olmalı. |
 | `timezone` | `Europe/Istanbul` | Blog yazısındaki tarihlerin saat dilimi. |
 | `telegram_enabled` | `true` | `false` olursa Telegram iş akışı hiçbir şey göndermez. |
 | `telegram_chat_id` | `@freegamedealsdaily` | Kanal adı (`@kanal`) veya sayısal kimlik. |
