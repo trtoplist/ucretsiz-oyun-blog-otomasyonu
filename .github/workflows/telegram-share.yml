@@ -22,6 +22,10 @@ on:
         description: "Facebook hikâye örneği: en yeni yayındaki yazının hikâyesini yalnızca Facebook sayfasında bir kez paylaşır (kayda eklemez)"
         type: boolean
         default: false
+      facebook_reel_test:
+        description: "Facebook Reels örneği: en yeni yayındaki yazının videosunu yalnızca Facebook sayfasında Reels olarak bir kez paylaşır (kayda eklemez)"
+        type: boolean
+        default: false
       test_alert:
         description: "Deneme: hata bildirimini yöneticiye özelden gönderir (kanala bir şey gitmez)"
         type: boolean
@@ -42,8 +46,9 @@ jobs:
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
       TEST_LATEST: ${{ inputs.test_latest && '1' || '0' }}
-      FACEBOOK_TEST_LATEST: ${{ (inputs.facebook_test_latest || inputs.facebook_story_test) && '1' || '0' }}
+      FACEBOOK_TEST_LATEST: ${{ (inputs.facebook_test_latest || inputs.facebook_story_test || inputs.facebook_reel_test) && '1' || '0' }}
       FACEBOOK_STORY_TEST: ${{ inputs.facebook_story_test && '1' || '0' }}
+      FACEBOOK_REEL_TEST: ${{ inputs.facebook_reel_test && '1' || '0' }}
       TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
     steps:
       - name: Mağaza taraması saatiyse taramayı başlat
@@ -75,6 +80,8 @@ jobs:
           cache-dependency-path: requirements.lock
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
+      - name: Reels videosu için ffmpeg'i hazırla
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
       - name: Yeni yayınları Telegram kanalına gönder
         if: ${{ env.FACEBOOK_TEST_LATEST != '1' }}
         env:

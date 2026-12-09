@@ -42,7 +42,8 @@ class MainTests(unittest.TestCase):
         root = Path(self.tmp.name)
         self.sent_path, self.config_path = root / "data" / "facebook_sent.json", root / "config.json"
         self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE,
-                                                "facebook_story_enabled": False}), encoding="utf-8")
+                                                "facebook_story_enabled": False,
+                                                "facebook_reel_enabled": False}), encoding="utf-8")
         for p in [mock.patch.object(facebook_share, "SENT_PATH", self.sent_path),
                   mock.patch.object(facebook_share, "CONFIG_PATH", self.config_path),
                   mock.patch.object(facebook_share, "cover_with_badge", return_value=b"jpg"),
@@ -128,7 +129,8 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("comment_pending", record)
 
     def enable_story(self):
-        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE}), encoding="utf-8")
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE,
+                                                "facebook_reel_enabled": False}), encoding="utf-8")
         self.sent_path.parent.mkdir(parents=True)
         self.sent_path.write_text(json.dumps({"sent": {}}))
 
@@ -156,6 +158,40 @@ class MainTests(unittest.TestCase):
         self.assertEqual(record["post_id"], f"{PAGE}_5")
         self.assertIn("story_error", record)
 
+    def enable_reel(self):
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE,
+                                                "facebook_story_enabled": False}), encoding="utf-8")
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {}}))
+
+    def test_new_post_also_goes_out_as_reel_on_this_page(self):
+        self.enable_reel()
+        with mock.patch.object(facebook_share, "reel_video", return_value=b"mp4") as make, \
+                mock.patch.object(facebook_share, "upload_video", return_value={"success": True}) as up, \
+                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"},
+                           {"success": True, "post_id": "rl1"}) as call:
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
+        self.assertEqual(make.call_args[0][0]["title"], "Die Young")
+        start, finish = call.call_args_list[3], call.call_args_list[4]
+        self.assertEqual((start[0][1], start[0][3]), (f"{PAGE}/video_reels", {"upload_phase": "start"}))
+        self.assertEqual(up.call_args[0][1:], ("777", b"mp4"))
+        self.assertEqual(finish[0][1], f"{PAGE}/video_reels")
+        self.assertEqual(finish[0][3]["video_state"], "PUBLISHED")
+        self.assertIn("Link sayfamızdaki gönderide", finish[0][3]["description"])
+        self.assertNotIn("http", finish[0][3]["description"])
+        self.assertEqual(json.loads(self.sent_path.read_text())["sent"]["p1"]["reel"], "rl1")
+
+    def test_failed_reel_keeps_post_and_reports(self):
+        self.enable_reel()
+        with mock.patch.object(facebook_share, "reel_video", return_value=b"mp4"), \
+                mock.patch.object(facebook_share, "upload_video", return_value={"error": {"message": "x"}}), \
+                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"}) as call:
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
+        self.assertEqual(call.call_count, 4)  # never published after a failed upload
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertEqual(record["post_id"], f"{PAGE}_5")
+        self.assertIn("reel_error", record)
+
     def test_comment_never_goes_to_another_pages_post(self):
         ok, detail = facebook_share.add_link_comment("t", PAGE, "999_1", {"title": "x", "url": "https://e.com"})
         self.assertFalse(ok)
@@ -179,6 +215,36 @@ class StoryImageTests(unittest.TestCase):
             data = render_story(cover, {"title": title, "store": store, "price": "₺99,00", "timed": "1"}, end)
             image = Image.open(io.BytesIO(data))
             self.assertEqual((image.format, image.size), ("JPEG", (1080, 1920)))
+
+
+class ReelVideoTests(unittest.TestCase):
+    @unittest.skipUnless(__import__("shutil").which("ffmpeg"), "ffmpeg yok")
+    def test_reel_is_vertical_9s_h264_with_48k_audio(self):
+        import json as _json, subprocess, tempfile as _tf
+        from PIL import Image
+        from src.facebook_reel import render_reel
+        cover = Image.new("RGB", (460, 215), (40, 90, 160))
+        end = datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)
+        data = render_reel(cover, {"title": "牛来沉默", "store": "Other", "price": "₺99,00", "timed": "1"}, end)
+        with _tf.NamedTemporaryFile(suffix=".mp4") as f:
+            f.write(data)
+            f.flush()
+            probe = _json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json",
+                                                f.name], capture_output=True, check=True).stdout)
+        video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+        audio = next(s for s in probe["streams"] if s["codec_type"] == "audio")
+        self.assertEqual((video["codec_name"], video["width"], video["height"]), ("h264", 1080, 1920))
+        self.assertEqual((audio["codec_name"], audio["sample_rate"]), ("aac", "48000"))
+        self.assertAlmostEqual(float(probe["format"]["duration"]), 9.0, delta=0.2)
+
+    def test_reel_frames_for_each_store_and_title(self):
+        from PIL import Image
+        from src.facebook_reel import frames
+        cover = Image.new("RGB", (300, 450), (90, 40, 160))  # tall cover too
+        for store, title in [("Steam", "A " * 60), ("Epic Games", "İğüşöç"), ("GOG", "Die Young")]:
+            gen = frames(cover, {"title": title, "store": store, "timed": "0"}, None)
+            first = next(gen)
+            self.assertEqual(first.size, (1080, 1920))
 
 
 class SecurityTests(unittest.TestCase):
