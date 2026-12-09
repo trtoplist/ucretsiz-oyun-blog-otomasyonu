@@ -23,8 +23,9 @@ so the image says the link is in the Page's post. A story that fails is reported
 Each new post also goes out as a Reel (config facebook_reel_enabled, true by default): a 9-second
 vertical video from src/facebook_reel.py (made with ffmpeg in the workflow, no music), uploaded
 with the Reels API (/video_reels start, upload to rupload.facebook.com, finish as PUBLISHED). A Reel
-cannot carry a clickable link either, so its text says the link is in the Page's post. A Reel that
-fails is reported, not retried.
+cannot carry a clickable link, so the Page adds the blog link as the Reel's first comment (only on a
+video that Facebook says belongs to this Page) and the text says so. A Reel that fails is reported,
+not retried.
 
 The first run only records the posts that are already live, so the Page is not flooded with old
 posts. A shared timed offer that ends within 24 hours gets one "son şans" post.
@@ -279,7 +280,7 @@ def reel_text(info: dict[str, str]) -> str:
     end = end_time(info)
     if end:
         lines.append(f"⏰ Son gün: {tr_date(end)} (TR saati)")
-    lines += ["👉 Nasıl alınır? Link sayfamızdaki gönderide.", "", hashtags(info) + " #Reels"]
+    lines += ["👇 Nasıl alınır? Adım adım anlatım ve link ilk yorumda!", "", hashtags(info) + " #Reels"]
     return "\n".join(lines)
 
 
@@ -298,24 +299,39 @@ def upload_video(token: str, video_id: str, video: bytes) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {"error": {"message": "unexpected response"}}
 
 
-def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str]:
-    """The offer's video as a Reel on page_id only: start, upload, publish."""
+def comment_on_reel(token: str, page_id: str, video_id: str, info: dict[str, str]) -> tuple[bool, str]:
+    """The blog link as the Page's comment on its own Reel; never on a video of another Page."""
+    owner = graph_call("GET", video_id, token, {"fields": "from"}) if video_id.isdigit() else {}
+    if str((owner.get("from") or {}).get("id") or "") != page_id:
+        return False, f"video {video_id} bu sayfaya ait değil ya da okunamadı: {error_text(owner)}"
+    result = graph_call("POST", f"{video_id}/comments", token, {"message": comment_text(info)})
+    if result.get("id"):
+        return True, str(result["id"])
+    return False, error_text(result)
+
+
+def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str, str]:
+    """The offer's video as a Reel on page_id only (start, upload, publish), then the link comment.
+
+    Returns (published, Reel id or error, comment error or "").
+    """
     video = reel_video(info, end_time(info))
     if video is None:
-        return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)"
+        return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)", ""
     start = graph_call("POST", f"{page_id}/video_reels", token, {"upload_phase": "start"})
     video_id = str(start.get("video_id") or "")
     if not video_id:
-        return False, f"Reels başlatılamadı: {error_text(start)}"
+        return False, f"Reels başlatılamadı: {error_text(start)}", ""
     uploaded = upload_video(token, video_id, video)
     if not uploaded.get("success"):
-        return False, f"video yüklenemedi: {error_text(uploaded)}"
+        return False, f"video yüklenemedi: {error_text(uploaded)}", ""
     result = graph_call("POST", f"{page_id}/video_reels", token,
                         {"upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
                          "description": reel_text(info)})
-    if result.get("success"):
-        return True, str(result.get("post_id") or video_id)
-    return False, f"Reels yayımlanamadı: {error_text(result)}"
+    if not result.get("success"):
+        return False, f"Reels yayımlanamadı: {error_text(result)}", ""
+    done, comment = comment_on_reel(token, page_id, video_id, info)
+    return True, video_id, "" if done else comment
 
 
 def save_state(state: dict[str, Any]) -> None:
@@ -411,8 +427,31 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         print(f"ÖRNEK REELS: {info['title']}\n{reel_text(info)}")
         if dry_run:
             return 0
-        ok, detail = post_reel(token, page_id, info)
+        info["url"] = https_url(info["url"])
+        ok, detail, problem = post_reel(token, page_id, info)
         print("Örnek Reels Facebook'ta paylaşıldı." if ok else f"Facebook Reels hatası: {detail}")
+        if problem:
+            print(f"Reels link yorumu eklenemedi: {problem}")
+        return 0 if ok and not problem else 1
+
+    if os.environ.get("FACEBOOK_REEL_COMMENT_LATEST") == "1":
+        # one-off: the link comment on the newest Reel, if it is about the newest blog post
+        newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
+        reels = graph_call("GET", f"{page_id}/video_reels", token, {"fields": "id,description", "limit": "1"})
+        reel = (reels.get("data") or [{}])[0]
+        if newest is None or not reel.get("id"):
+            print(f"Reels ya da blog yazısı bulunamadı: {error_text(reels)}", file=sys.stderr)
+            return 1
+        info = parse_post(newest)
+        info["url"] = https_url(info["url"])
+        if info["title"] not in str(reel.get("description") or ""):
+            print(f"Son Reels ({reel['id']}) en yeni yazıya ({info['title']}) ait değil; yorum yazılmadı.", file=sys.stderr)
+            return 1
+        if dry_run:
+            print(f"KURU: {reel['id']} -> {comment_text(info)}")
+            return 0
+        ok, detail = comment_on_reel(token, page_id, str(reel["id"]), info)
+        print(f"Reels link yorumu eklendi: {info['title']}" if ok else f"Reels link yorumu eklenemedi: {detail}")
         return 0 if ok else 1
 
     if os.environ.get("FACEBOOK_STORY_TEST") == "1":
@@ -483,11 +522,16 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
                     failures += 1
                     print(f"Facebook hikâyesi paylaşılamadı ({info['title']}): {story_detail}", file=sys.stderr)
             if reel_enabled:
-                reel_ok, reel_detail = post_reel(token, page_id, info)
+                reel_ok, reel_detail, reel_problem = post_reel(token, page_id, info)
                 sent[info["id"]]["reel" if reel_ok else "reel_error"] = reel_detail
+                if reel_problem:
+                    sent[info["id"]]["reel_comment_error"] = reel_problem
                 save_state(state)
                 if reel_ok:
                     print(f"Facebook Reels paylaşıldı: {info['title']}")
+                    if reel_problem:
+                        failures += 1
+                        print(f"Reels link yorumu eklenemedi ({info['title']}): {reel_problem}", file=sys.stderr)
                 else:
                     failures += 1
                     print(f"Facebook Reels paylaşılamadı ({info['title']}): {reel_detail}", file=sys.stderr)

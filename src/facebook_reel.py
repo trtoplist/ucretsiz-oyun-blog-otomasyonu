@@ -2,7 +2,7 @@
 
 9 seconds, 1080x1920, 30 fps, H.264 + AAC 48 kHz: what Meta asks for Reels. The cover grows in and
 then zooms slowly, the store logo and title come in, "ÜCRETSİZ" pops, then the old price, the last
-day and the "link is in the Page's post" note (a Reel cannot carry a link). The sound is generated
+day and the "link is in the first comment" note (a Reel cannot carry a link; the Page comments it). The sound is generated
 here by ffmpeg (a soft chord and a chime), so there is no music and no copyright question.
 
 Frames are drawn with Pillow and piped to ffmpeg, which must be on PATH (it is on GitHub's
@@ -74,7 +74,8 @@ def _put(frame: Image.Image, im: Image.Image, cx: float, cy: float, alpha: float
     frame.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2 + dy)))
 
 
-def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None):
+def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
+           note_text: str = "LİNK İLK YORUMDA"):
     """Yield the video's RGB frames."""
     cover = cover.convert("RGB")
     bg = background(cover)
@@ -119,7 +120,7 @@ def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None
         y += price.height + 24
     last = _text(end_text(end, free_to_play), font("Inter-Bold.otf", 56), YELLOW)
     items.append((last, y + last.height / 2, 3.6))
-    note = _pill("LİNK SAYFADAKİ GÖNDERİDE", font("InterDisplay-Black.otf", 46), WHITE, (12, 14, 22))
+    note = _pill(note_text, font("InterDisplay-Black.otf", 46), WHITE, (12, 14, 22))
     url = _text("facebook.com/BedavaOyunAlarmi", font("Inter-SemiBold.otf", 38), GREY)
 
     dark = Image.new("RGBA", (W, H), (*BG, 255))
