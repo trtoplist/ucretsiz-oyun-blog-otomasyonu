@@ -1362,10 +1362,35 @@
       "title": "ExoImperium: Space Tycoon",
       "created_at": "2026-12-09T09:01:27.187383+00:00",
       "url": "https://store.steampowered.com/app/5606340/"
+    },
+    "steam:5629150": {
+      "title": "A Chat with Naila",
+      "created_at": "2026-12-09T16:34:09.671649+00:00",
+      "url": "https://store.steampowered.com/app/5629150/"
+    },
+    "steam:5259860": {
+      "title": "Pickle & Biscuit",
+      "created_at": "2026-12-09T16:34:09.671649+00:00",
+      "url": "https://store.steampowered.com/app/5259860/"
+    },
+    "steam:4540620": {
+      "title": "Grandpa's Basement",
+      "created_at": "2026-12-09T16:34:09.671649+00:00",
+      "url": "https://store.steampowered.com/app/4540620/"
+    },
+    "steam:5328060": {
+      "title": "Tiny RTS",
+      "created_at": "2026-12-09T16:34:09.671649+00:00",
+      "url": "https://store.steampowered.com/app/5328060/"
+    },
+    "steam:4762500": {
+      "title": "MSO FreeCell Arena",
+      "created_at": "2026-12-09T16:34:09.671649+00:00",
+      "url": "https://store.steampowered.com/app/4762500/"
     }
   },
   "translation_usage": {
-    "2026-12-09": 1691
+    "2026-12-09": 2942
   },
   "translation_failures": {}
 }
