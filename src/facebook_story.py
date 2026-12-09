@@ -8,13 +8,14 @@ Facebook draws its own bar and reply box there.
 from __future__ import annotations
 
 import io
+import re
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from .store_badge import LOGO_DIR, badge_for
+from .store_badge import LOGO_DIR, badge_for, download_image
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 W, H = 1080, 1920
@@ -26,6 +27,7 @@ GREEN = (46, 204, 113)
 YELLOW = (255, 214, 0)
 WHITE = (255, 255, 255)
 GREY = (200, 205, 215)
+SUPPORTED = re.compile(r"[\u0020-\u024F\u0370-\u04FF\u2010-\u2027\u2122]+")
 
 
 def font(name: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -136,21 +138,22 @@ def render_story(cover: Image.Image, info: dict[str, str], end: datetime | None 
     image.alpha_composite(art, (x, top))
     y = top + art.height
 
-    # store badge, overlapping the cover's bottom edge
+    # store badge under the cover (not on it, so the game's logo stays readable)
     spec = badge_for(info.get("store", ""))
     logo = LOGO_DIR / f"{spec[0]}.png" if spec else None
     if logo is not None and logo.is_file():
         plate = Image.open(logo).convert("RGBA")
         plate = plate.resize((plate.width * 96 // plate.height, 96), Image.LANCZOS)
-        image.alpha_composite(plate, ((W - plate.width) // 2, y - 48))
-        y += 48 + 40
+        image.alpha_composite(plate, ((W - plate.width) // 2, y + 34))
+        y += 34 + 96 + 40
     else:
         y += 50
         if info.get("store"):
             y = pill(draw, y, tr_upper(info["store"]), font("Inter-Bold.otf", 44), (30, 34, 46), WHITE) + 30
 
-    # title
-    lines, title_font = fit_title(draw, info.get("title", ""), 960)
+    # title (the bundled font has Latin, Greek and Cyrillic; other scripts are left to the cover art)
+    title = info.get("title", "") if SUPPORTED.fullmatch(info.get("title", "")) else ""
+    lines, title_font = fit_title(draw, title, 960) if title else ([], None)
     for line in lines:
         y = center_text(draw, y, line, title_font, WHITE) + 18
     y += 26
@@ -174,3 +177,14 @@ def render_story(cover: Image.Image, info: dict[str, str], end: datetime | None 
     out = io.BytesIO()
     image.convert("RGB").save(out, format="JPEG", quality=90)
     return out.getvalue()
+
+
+def story_image(info: dict[str, str], end: datetime | None = None) -> bytes | None:
+    """Download the offer's cover and draw the story, or None when there is no usable cover."""
+    cover = download_image(info.get("image", ""))
+    if cover is None:
+        return None
+    try:
+        return render_story(cover, info, end)
+    except (OSError, ValueError):
+        return None

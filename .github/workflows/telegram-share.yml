@@ -18,6 +18,10 @@ on:
         description: "Facebook örneği: en yeni yayındaki yazıyı yalnızca Facebook sayfasında bir kez paylaşır (Telegram'a gitmez, kayda eklemez)"
         type: boolean
         default: false
+      facebook_story_test:
+        description: "Facebook hikâye örneği: en yeni yayındaki yazının hikâyesini yalnızca Facebook sayfasında bir kez paylaşır (kayda eklemez)"
+        type: boolean
+        default: false
       test_alert:
         description: "Deneme: hata bildirimini yöneticiye özelden gönderir (kanala bir şey gitmez)"
         type: boolean
@@ -38,7 +42,8 @@ jobs:
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
       TEST_LATEST: ${{ inputs.test_latest && '1' || '0' }}
-      FACEBOOK_TEST_LATEST: ${{ inputs.facebook_test_latest && '1' || '0' }}
+      FACEBOOK_TEST_LATEST: ${{ (inputs.facebook_test_latest || inputs.facebook_story_test) && '1' || '0' }}
+      FACEBOOK_STORY_TEST: ${{ inputs.facebook_story_test && '1' || '0' }}
       TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
     steps:
       - name: Mağaza taraması saatiyse taramayı başlat
