@@ -16,7 +16,3 @@ jobs:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements.lock
       - run: python scripts/story_preview.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: story
-          path: story-out/
