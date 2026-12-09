@@ -1337,10 +1337,35 @@
       "title": "Snake Ultimate",
       "created_at": "2026-12-09T04:28:13.923749+00:00",
       "url": "https://store.steampowered.com/app/3426640/"
+    },
+    "steam:4799050": {
+      "title": "Slop Slop",
+      "created_at": "2026-12-09T09:01:27.187383+00:00",
+      "url": "https://store.steampowered.com/app/4799050/"
+    },
+    "steam:4914850": {
+      "title": "Bonded in Darkness",
+      "created_at": "2026-12-09T09:01:27.187383+00:00",
+      "url": "https://store.steampowered.com/app/4914850/"
+    },
+    "steam:3541100": {
+      "title": "DigSite: Archeology in Egypt",
+      "created_at": "2026-12-09T09:01:27.187383+00:00",
+      "url": "https://store.steampowered.com/app/3541100/"
+    },
+    "steam:5165560": {
+      "title": "Floating Paradise",
+      "created_at": "2026-12-09T09:01:27.187383+00:00",
+      "url": "https://store.steampowered.com/app/5165560/"
+    },
+    "steam:5606340": {
+      "title": "ExoImperium: Space Tycoon",
+      "created_at": "2026-12-09T09:01:27.187383+00:00",
+      "url": "https://store.steampowered.com/app/5606340/"
     }
   },
   "translation_usage": {
-    "2026-12-09": 589
+    "2026-12-09": 1691
   },
   "translation_failures": {}
 }
