@@ -28,10 +28,8 @@ jobs:
     steps:
       - name: Epic tanı (geçici)
         run: |
-          curl -s -m 30 "https://store.steampowered.com/search/results/?category1=998&specials=1&maxprice=free&cc=tr&l=english&count=50&infinite=1" | python3 -c "import json,sys,re; d=json.load(sys.stdin); print('TOTAL', d.get('total_count')); print('IDS', re.findall(r'data-ds-appid=\"([^\"]+)\"', d.get('results_html',''))[:20])"
-          curl -s -m 30 "https://store.steampowered.com/search/results/?specials=1&maxprice=free&cc=tr&l=english&count=50&infinite=1" | python3 -c "import json,sys,re; d=json.load(sys.stdin); print('TOTAL2', d.get('total_count')); print('IDS2', re.findall(r'data-ds-appid=\"([^\"]+)\"', d.get('results_html',''))[:20])"
-          curl -s -m 30 "https://store.steampowered.com/api/appdetails?appids=204450&cc=tr&l=turkish" | python3 -c "import json,sys; d=json.load(sys.stdin)['204450']; x=d.get('data',{}); print('APP', d.get('success'), x.get('type'), x.get('is_free'), x.get('price_overview'), len(x.get('short_description') or ''))"
-          curl -s -m 30 -b "birthtime=0; mature_content=1; wants_mature_content=1" "https://store.steampowered.com/app/204450/?cc=tr&l=english" | grep -o "InitDailyDealTimer[^;]*\|Offer ends[^<]*" | head -3
+          curl -s -m 30 -b "birthtime=0; mature_content=1; wants_mature_content=1; lastagecheckage=1-0-1990" "https://store.steampowered.com/app/204450/?cc=tr&l=english" > p.html; wc -c p.html; grep -o "agecheck" p.html | head -1
+          grep -io "free to keep[^<]*\|before [0-9]\{1,2\} [A-Z][a-z]\{2\}[^<]*\|discount_countdown[^>]*>[^<]*\|DiscountCountdown[^)]*)" p.html | head -5
       - name: Kaynak kodunu al
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
