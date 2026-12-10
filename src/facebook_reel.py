@@ -10,6 +10,7 @@ ubuntu runners; the workflow installs it if not).
 """
 from __future__ import annotations
 
+import io
 import math
 import shutil
 import sys
@@ -74,9 +75,12 @@ def _put(frame: Image.Image, im: Image.Image, cx: float, cy: float, alpha: float
     frame.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2 + dy)))
 
 
-def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
-           note_text: str = "LİNK İLK YORUMDA"):
-    """Yield the video's RGB frames."""
+POSTER_T = 6.5  # everything is on screen by then
+
+
+def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
+          note_text: str = "LİNK İLK YORUMDA"):
+    """A function that draws the video's RGB frame at time t (seconds)."""
     cover = cover.convert("RGB")
     bg = background(cover)
     header = _pill("BEDAVA OYUN ALARMI", font("InterDisplay-Black.otf", 56), RED, WHITE)
@@ -124,8 +128,8 @@ def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None
     url = _text("facebook.com/BedavaOyunAlarmi", font("Inter-SemiBold.otf", 38), GREY)
 
     dark = Image.new("RGBA", (W, H), (*BG, 255))
-    for n in range(int(FPS * DURATION)):
-        t = n / FPS
+
+    def draw(t: float) -> Image.Image:
         frame = bg.copy()
         k = _ease(t / 0.5)
         _put(frame, header, W / 2, 250 + header.height / 2, k, dy=-60 * (1 - k))
@@ -153,7 +157,27 @@ def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None
         fade = max(0.0, (t - (DURATION - 0.4)) / 0.4)
         if fade:
             frame = Image.blend(frame, dark, fade * 0.85)
-        yield frame.convert("RGB")
+        return frame.convert("RGB")
+
+    return draw
+
+
+def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
+           note_text: str = "LİNK İLK YORUMDA"):
+    """Yield the video's RGB frames. The first frame is the finished picture, so that whatever Facebook
+    picks as the cover (the story preview uses the first frame) shows the whole offer, not a blur."""
+    draw = scene(cover, info, end, note_text)
+    yield draw(POSTER_T)
+    for n in range(1, int(FPS * DURATION)):
+        yield draw(n / FPS)
+
+
+def poster(cover: Image.Image, info: dict[str, str], end: datetime | None = None) -> bytes:
+    """JPEG of the finished picture, uploaded as the Reel's cover (thumbnail)."""
+    out = io.BytesIO()
+    scene(cover, info, end)(POSTER_T).save(out, format="JPEG", quality=90)
+    return out.getvalue()
+
 
 
 def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None = None) -> bytes:
@@ -190,14 +214,14 @@ def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None =
         return out.read_bytes()
 
 
-def reel_video(info: dict[str, str], end: datetime | None = None) -> bytes | None:
-    """Download the offer's cover and make the Reel, or None when that is not possible."""
+def reel_video(info: dict[str, str], end: datetime | None = None) -> tuple[bytes, bytes] | None:
+    """Download the offer's cover and make the Reel (MP4, cover JPEG), or None when not possible."""
     cover = download_image(info.get("image", ""))
     if cover is None:
         print("Reels: kapak indirilemedi", file=sys.stderr)
         return None
     try:
-        return render_reel(cover, info, end)
+        return render_reel(cover, info, end), poster(cover, info, end)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"Reels: video üretilemedi: {type(exc).__name__}: {exc}", file=sys.stderr)
         return None

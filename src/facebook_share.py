@@ -21,7 +21,8 @@ with /photo_stories. Page stories through the API can only be a photo or video (
 so the image says the link is in the Page's post. A story that fails is reported, not retried.
 
 Each new post also goes out as a Reel (config facebook_reel_enabled, true by default): a 9-second
-vertical video from src/facebook_reel.py (made with ffmpeg in the workflow, no music), uploaded
+vertical video from src/facebook_reel.py (made with ffmpeg in the workflow, no music, with its
+finished picture as first frame and as the Reel's cover via /{video_id}/thumbnails), uploaded
 with the Reels API (/video_reels start, upload to rupload.facebook.com, finish as PUBLISHED). A Reel
 cannot carry a clickable link, so the Page adds the blog link as the Reel's first comment (only on a
 video that Facebook says belongs to this Page) and the text says so. A Reel that fails is reported,
@@ -315,9 +316,10 @@ def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str
 
     Returns (published, Reel id or error, comment error or "").
     """
-    video = reel_video(info, end_time(info))
-    if video is None:
+    made = reel_video(info, end_time(info))
+    if made is None:
         return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)", ""
+    video, cover = made
     start = graph_call("POST", f"{page_id}/video_reels", token, {"upload_phase": "start"})
     video_id = str(start.get("video_id") or "")
     if not video_id:
@@ -325,6 +327,10 @@ def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str
     uploaded = upload_video(token, video_id, video)
     if not uploaded.get("success"):
         return False, f"video yüklenemedi: {error_text(uploaded)}", ""
+    # a clear cover instead of Facebook's own pick; the Reel still goes out if this fails
+    thumb = graph_call("POST", f"{video_id}/thumbnails", token, {"is_preferred": "true"}, photo=cover)
+    if not thumb.get("success"):
+        print(f"Reels kapak resmi eklenemedi: {error_text(thumb)}", file=sys.stderr)
     result = graph_call("POST", f"{page_id}/video_reels", token,
                         {"upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
                          "description": reel_text(info)})
