@@ -95,7 +95,8 @@ def steam_image(data: dict[str, Any]) -> str:
 
 
 # Steam's F2P feed is flooded with prologues, desktop pets, idle/clicker toys and colouring
-# apps. They are left out by title and genre.
+# apps. They are left out by title and genre, and a new game needs some community traction
+# (config steam_min_reviews, Steam user reviews) before it is drafted.
 STEAM_JUNK_RE = re.compile(
     r"\b(prologue|first steps|first bite|playtest|desktop (?:pet|buddy|friends?)|taskbar|wallpaper|"
     r"colou?r(?:ing)? by number|coloring|idle)\b|duvar kâğıdı",
@@ -109,17 +110,23 @@ STEAM_EXCLUDED_GENRES = frozenset({"utilities", "yardımcı araçlar", "design &
 
 STEAM_RESULTS_URL = "https://store.steampowered.com/search/results/"
 STEAM_PAGE_SIZE = 100
-STEAM_MAX_PAGES = 3         # safety cap; paging stops at the first page that reaches the release-day cutoff
+STEAM_MAX_PAGES = 8         # safety cap; paging stops at the first page that reaches the release-day cutoff
 STEAM_DETAILS_DELAY = 1.0   # seconds between appdetails calls
 STEAM_MAX_DETAILS = 100     # appdetails calls per run, well under Steam's ~200 per 5 minutes
 ROW_SPLIT_RE = re.compile(r'(?=<a\s[^>]*class="search_result_row)')
 ROW_APPID_RE = re.compile(r'data-ds-appid="([^"]+)"')
 ROW_RELEASED_RE = re.compile(r'class="search_released[^"]*">\s*([^<]*?)\s*<')
+ROW_REVIEWS_RE = re.compile(r"of the ([\d,.]+) user reviews", re.IGNORECASE)
 
 
-def parse_search_rows(results_html: str) -> list[tuple[str, date | None]]:
-    """(app id, release day) for each row of Steam's search results (English page)."""
-    rows: list[tuple[str, date | None]] = []
+def steam_review_count(data: dict[str, Any]) -> int:
+    total = (data.get("recommendations") or {}).get("total") if isinstance(data.get("recommendations"), dict) else 0
+    return total if isinstance(total, int) and total > 0 else 0
+
+
+def parse_search_rows(results_html: str) -> list[tuple[str, date | None, int]]:
+    """(app id, release day, review count) for each row of Steam's search results (English page)."""
+    rows: list[tuple[str, date | None, int]] = []
     for chunk in ROW_SPLIT_RE.split(results_html or ""):
         match = ROW_APPID_RE.search(chunk)
         if not match:
@@ -128,18 +135,20 @@ def parse_search_rows(results_html: str) -> list[tuple[str, date | None]]:
         if not (app_id.isascii() and app_id.isdigit()):
             continue
         released = ROW_RELEASED_RE.search(chunk)
-        rows.append((app_id, steam_release_day(released.group(1)) if released else None))
+        reviews = ROW_REVIEWS_RE.search(chunk)
+        count = int(re.sub(r"[,.]", "", reviews.group(1))) if reviews else 0
+        rows.append((app_id, steam_release_day(released.group(1)) if released else None, count))
     return rows
 
 
-def free_search_rows(cutoff: date, problems: list[str]) -> list[tuple[str, date | None]]:
+def free_search_rows(cutoff: date, problems: list[str]) -> list[tuple[str, date | None, int]]:
     """Newest-first free games (maxprice=free) back to the cutoff day.
 
     The old query (category1=998 only) listed every new game, paid ones included. Steam releases
     100+ games a day, so the first 60 rows covered only a few hours and the rare free-to-play game
     was gone from them by the next run: from 2026-12-05 on no Steam game was found at all.
     """
-    rows: list[tuple[str, date | None]] = []
+    rows: list[tuple[str, date | None, int]] = []
     for page in range(STEAM_MAX_PAGES):
         try:
             payload = common.get_json(STEAM_RESULTS_URL, params={
@@ -154,19 +163,22 @@ def free_search_rows(cutoff: date, problems: list[str]) -> list[tuple[str, date 
                 problems.append("Steam: arama sonucu boş geldi; sayfa biçimi değişmiş olabilir")
             break
         rows.extend(batch)
-        days = [day for _, day in batch if day]
+        days = [day for _, day, _ in batch if day]
         if days and min(days) < cutoff:
             break
     return rows
 
 
-def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 10) -> list[Offer]:
+def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
+                 min_reviews: int = 0) -> list[Offer]:
     cutoff = datetime.now(timezone.utc).date() - timedelta(days=days_new)
     candidates: list[str] = []
-    for app_id, day in free_search_rows(cutoff, problems):
+    for app_id, day, reviews in free_search_rows(cutoff, problems):
         if day and day < cutoff:
             continue
-        if f"steam:{app_id}" in seen or app_id in candidates:
+        # The review count on the search row saves an appdetails call for games without traction.
+        # Not marked as seen: a game is checked again on later runs and drafted once it has enough.
+        if f"steam:{app_id}" in seen or reviews < min_reviews or app_id in candidates:
             continue
         candidates.append(app_id)
     found: list[Offer] = []
@@ -202,6 +214,8 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 10) 
         title = str(data.get("name") or "").strip()
         description = clean_store_description(data.get("short_description"))
         if not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title):
+            continue
+        if steam_review_count(data) < min_reviews:
             continue
         requirements_obj = data.get("pc_requirements") or {}
         requirements = clean_html(requirements_obj.get("minimum") or "")
@@ -269,7 +283,7 @@ def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer
         problems.append(f"Steam indirim: {type(exc).__name__}")
         return []
     found: list[Offer] = []
-    ids = [a for a, _ in parse_search_rows(str((payload or {}).get("results_html") or ""))]
+    ids = [a for a, _, _ in parse_search_rows(str((payload or {}).get("results_html") or ""))]
     for index, app_id in enumerate(ids[:STEAM_PROMO_MAX]):
         oid = f"steam:{app_id}:promo"
         if oid in seen:
@@ -304,7 +318,9 @@ def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer
 
 def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
     promos = source_steam_promos(seen, problems)
-    return promos + source_steam(seen, problems, int(config.get("steam_recent_release_days", 10)))
+    # limited-time 100%-off giveaways need no reviews; new free-to-play games do
+    return promos + source_steam(seen, problems, int(config.get("steam_recent_release_days", 30)),
+                                 int(config.get("steam_min_reviews", 0)))
 
 
 register(Source("steam", "Steam", STEAM_URL_HOSTS, STEAM_IMAGE_HOSTS, fetch, order=40))
