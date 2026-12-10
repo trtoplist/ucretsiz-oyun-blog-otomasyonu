@@ -181,6 +181,7 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
         if f"steam:{app_id}" in seen or reviews < min_reviews or app_id in candidates:
             continue
         candidates.append(app_id)
+    print("TANI adaylar", len(candidates), candidates[:40])
     found: list[Offer] = []
     failures = 0
     for index, app_id in enumerate(candidates[:STEAM_MAX_DETAILS]):
@@ -200,14 +201,17 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
             problems.append(f"Steam app {app_id}: {type(exc).__name__}")
             continue
         if not data or data.get("type") != "game" or data.get("is_free") is not True:
+            print("TANI tür/free", app_id, data and data.get("type"), data and data.get("is_free"))
             continue
         release = data.get("release_date") or {}
         release_text = str(release.get("date") or "").strip()
         release_day = steam_release_day(release_text)
         if not release_day or release_day < cutoff:
+            print("TANI tarih", app_id, release_text)
             continue
         genres = steam_genres(data)
         if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
+            print("TANI F2P türü yok", app_id, data.get("name"), genres)
             continue
         if any(g.lower() in STEAM_EXCLUDED_GENRES for g in genres):
             continue
@@ -216,6 +220,7 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
         if not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title):
             continue
         if steam_review_count(data) < min_reviews:
+            print("TANI inceleme", app_id, data.get("name"), steam_review_count(data))
             continue
         requirements_obj = data.get("pc_requirements") or {}
         requirements = clean_html(requirements_obj.get("minimum") or "")
