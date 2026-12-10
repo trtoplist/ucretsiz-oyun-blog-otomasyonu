@@ -132,9 +132,9 @@ class SteamTests(unittest.TestCase):
 class SteamPromoTests(unittest.TestCase):
     def test_hundred_percent_off_paid_game_found_with_end_and_price(self):
         details = {
-            "204450": {"type": "game", "is_free": False, "name": "Call of Juarez: Gunslinger",
+            "204450": {"type": "game", "is_free": True, "name": "Call of Juarez: Gunslinger",
                        "short_description": "A wild west shooter.", "genres": [{"description": "Action"}],
-                       "price_overview": {"initial": 9900, "final": 0, "discount_percent": 100,
+                       "price_overview": {"initial": 9900, "final": 99, "discount_percent": 100,
                                           "initial_formatted": "₺99,00"},
                        "header_image": "https://shared.akamai.steamstatic.com/h.jpg"},
             "333": {"type": "game", "is_free": True, "name": "F2P", "short_description": "Always free game."},
@@ -160,6 +160,12 @@ class SteamPromoTests(unittest.TestCase):
                 mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]), \
                 mock.patch.object(steam.time, "sleep"), mock.patch.object(steam, "promo_end", return_value=None):
             self.assertEqual(steam.source_steam_promos({"steam:204450:promo": {}}, []), [])
+
+    def test_end_from_keep_before_text_in_pacific_time(self):
+        now = datetime(2026, 12, 10, 17, 0, tzinfo=timezone.utc)
+        end = steam.parse_promo_end("Free to keep when you get it before 11 Dec @ 10:00am.\t", now)
+        self.assertEqual(end, datetime(2026, 12, 11, 18, 0, tzinfo=timezone.utc))  # 21:00 in Türkiye
+        self.assertIsNone(steam.parse_promo_end("no date here", now))
 
 
 def gog_product(**over):

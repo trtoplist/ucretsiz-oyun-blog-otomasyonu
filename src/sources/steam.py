@@ -6,6 +6,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -211,6 +212,8 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 10) 
     return found
 
 
+KEEP_BEFORE_RE = re.compile(r"Free to keep when you get it before (\d{1,2}) ([A-Za-z]{3,9}) @ (\d{1,2}):(\d{2})\s*([ap]m)",
+                            re.IGNORECASE)
 COUNTDOWN_RE = re.compile(r"InitDailyDealTimer\(\s*\$DiscountCountdown\s*,\s*(\d{9,11})\s*\)")
 STEAM_PROMO_MAX = 10
 
@@ -224,11 +227,32 @@ def promo_end(app_id: str) -> datetime | None:
         response.raise_for_status()
     except requests.RequestException:
         return None
-    match = COUNTDOWN_RE.search(response.text)
+    return parse_promo_end(response.text)
+
+
+def parse_promo_end(page: str, now: datetime | None = None) -> datetime | None:
+    """End from the countdown script, or from "Free to keep when you get it before 11 Dec @ 10:00am."
+    (Steam writes that time in Pacific time for visitors without an account)."""
+    now = now or datetime.now(timezone.utc)
+    match = COUNTDOWN_RE.search(page)
+    if match:
+        end = datetime.fromtimestamp(int(match.group(1)), timezone.utc)
+        return end if end > now else None
+    match = KEEP_BEFORE_RE.search(page)
     if not match:
         return None
-    end = datetime.fromtimestamp(int(match.group(1)), timezone.utc)
-    return end if end > datetime.now(timezone.utc) else None
+    day, mon, hour, minute, ampm = match.groups()
+    try:
+        month = datetime.strptime(mon[:3].title(), "%b").month
+        hour24 = int(hour) % 12 + (12 if ampm.lower() == "pm" else 0)
+        pacific = ZoneInfo("America/Los_Angeles")
+        end = datetime(now.year, month, int(day), hour24, int(minute), tzinfo=pacific)
+        if end < now - timedelta(days=180):
+            end = end.replace(year=now.year + 1)
+    except ValueError:
+        return None
+    end = end.astimezone(timezone.utc)
+    return end if end > now else None
 
 
 def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
@@ -257,10 +281,12 @@ def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer
         except (requests.RequestException, ValueError) as exc:
             problems.append(f"Steam app {app_id}: {type(exc).__name__}")
             continue
-        if not data or data.get("type") != "game" or data.get("is_free") is True:
+        if not data or data.get("type") != "game":
             continue
+        # During such a giveaway appdetails says is_free=true, discount_percent=100 and a non-zero
+        # "final" (Call of Juarez: Gunslinger, 2026-12-10: initial 999, final 99, "Ücretsiz").
         price = data.get("price_overview") or {}
-        if price.get("discount_percent") != 100 or price.get("final") != 0 or not price.get("initial"):
+        if price.get("discount_percent") != 100 or not price.get("initial"):
             continue
         genres = steam_genres(data)
         title = str(data.get("name") or "").strip()
