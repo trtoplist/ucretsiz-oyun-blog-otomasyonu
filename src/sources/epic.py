@@ -1,6 +1,7 @@
 """Epic Games Store: official Turkey free-games promotion service."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
@@ -16,6 +17,21 @@ EPIC_URL_HOSTS = frozenset({"store.epicgames.com"})
 EPIC_IMAGE_HOSTS = frozenset({"cdn1.epicgames.com", "cdn2.unrealengine.com", "media-cdn.epicgames.com"})
 
 
+FREE_GAME_TYPES = frozenset({"BASE_GAME", "OTHERS"})
+MYSTERY_RE = re.compile(r"\bmystery game\b", re.IGNORECASE)
+
+
+def page_slug(item: dict[str, Any]) -> str:
+    """The store page slug: catalog mapping, then offer mapping, then productSlug (without "/home")."""
+    for key in ("catalogNs", "offerMappings"):
+        mappings = (item.get(key) or {}).get("mappings", []) if key == "catalogNs" else (item.get(key) or [])
+        for m in mappings if isinstance(mappings, list) else []:
+            if isinstance(m, dict) and m.get("pageSlug"):
+                return str(m["pageSlug"])
+    product = str(item.get("productSlug") or "").split("/", 1)[0].strip()
+    return product if re.fullmatch(r"[a-z0-9-]+", product) else ""
+
+
 def source_epic(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
     now = datetime.now(timezone.utc)
     try:
@@ -26,15 +42,16 @@ def source_epic(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
     elements = (((payload or {}).get("data") or {}).get("Catalog") or {}).get("searchStore", {}).get("elements", [])
     found: list[Offer] = []
     for item in elements if isinstance(elements, list) else []:
-        if not isinstance(item, dict) or item.get("offerType") != "BASE_GAME":
+        # The weekly free game is usually BASE_GAME, but Epic sometimes lists it as OTHERS
+        # (for example Skull and Bones Deluxe Edition, 2026-12-10). Mystery placeholders are OTHERS too.
+        if not isinstance(item, dict) or item.get("offerType") not in FREE_GAME_TYPES:
             continue
         title = str(item.get("title") or "").strip()
         desc = clean_store_description(item.get("description"))
-        if not title or not desc or common.EXCLUDED_RE.search(title):
+        if not title or not desc or common.EXCLUDED_RE.search(title) or MYSTERY_RE.search(title):
             continue
         price = ((item.get("price") or {}).get("totalPrice") or {})
-        # Epic's active free promotions have discountPrice=0; require a real original price.
-        if price.get("discountPrice") != 0 or not price.get("originalPrice"):
+        if price.get("discountPrice") != 0:
             continue
         promos = ((item.get("promotions") or {}).get("promotionalOffers") or [])
         active: list[dict[str, Any]] = []
@@ -44,15 +61,21 @@ def source_epic(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
             start, end = parse_date(promo.get("startDate")), parse_date(promo.get("endDate"))
             if not start or not end or not (start <= now < end):
                 continue
-            mapping = next((m for m in (item.get("catalogNs") or {}).get("mappings", []) if m.get("pageSlug")), None)
-            if not mapping:
+            # Free = 0 € now with a real original price, or (when Epic lists no price, as for OTHERS)
+            # an active promotion that explicitly takes 100% off.
+            setting = promo.get("discountSetting") or {}
+            if not price.get("originalPrice") and not (
+                    setting.get("discountType") == "PERCENTAGE" and setting.get("discountPercentage") == 0):
                 continue
-            url = f"https://store.epicgames.com/tr/p/{quote(mapping['pageSlug'], safe='-')}"
+            slug = page_slug(item)
+            if not slug:
+                continue
+            url = f"https://store.epicgames.com/tr/p/{quote(slug, safe='-')}"
             image = next((str(img.get("url")) for img in item.get("keyImages", []) if img.get("url")), "")
             if not is_https_url(image, EPIC_IMAGE_HOSTS):
                 image = ""
             # Include the promotion window: the same game can be drafted again when Epic makes it free in a later campaign.
-            base_id = f"epic:{item.get('id') or item.get('namespace') or mapping['pageSlug']}"
+            base_id = f"epic:{item.get('id') or item.get('namespace') or slug}"
             oid = f"{base_id}:{start.isoformat()}:{end.isoformat()}"
             if oid in seen:
                 continue
@@ -68,7 +91,7 @@ def source_epic(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
             requirements_obj = item.get("pcRequirements") or {}
             req = clean_html(requirements_obj.get("minimum") or "")
             fmt = price.get("fmtPrice") if isinstance(price.get("fmtPrice"), dict) else {}
-            original_price = str(fmt.get("originalPrice") or "").strip()[:20]
+            original_price = str(fmt.get("originalPrice") or "").strip()[:20] if price.get("originalPrice") else ""
             found.append(Offer(oid, title, desc, "Epic Games", url, image, [], req, "Süreli ücretsiz kampanya", end,
                                "Epic Games Store Türkiye resmî kampanya verisi", original_price=original_price))
             break
