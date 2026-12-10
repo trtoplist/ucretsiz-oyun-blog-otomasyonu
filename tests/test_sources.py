@@ -107,6 +107,27 @@ class SteamTests(unittest.TestCase):
         p.feed(STEAM_PAGE)
         self.assertEqual(p.ids, ["111", "222"])
 
+    def test_cjk_titles_left_out(self):
+        for title in ["星空轨迹", "ネコぱら セカイコネクト", "《爱，死亡，我的女儿》", "1.76流派传奇"]:
+            self.assertTrue(steam.NON_LATIN_TITLE_RE.search(title), title)
+        for title in ["Lumanto", "İğüşöç Oyun", "Pokémon-like: Déjà Vu", "Terminus: Day Zero"]:
+            self.assertFalse(steam.NON_LATIN_TITLE_RE.search(title), title)
+
+    def test_review_threshold_on_row_and_details(self):
+        today = datetime.now(timezone.utc).strftime("%d %b %Y")
+        base = {"type": "game", "is_free": True, "short_description": "Short text.", "release_date": {"date": today},
+                "genres": [{"description": "Free to Play"}]}
+        # appdetails often reports no recommendations for new games (Lumanto: 73 reviews, total 0),
+        # so only the search row's count is used
+        details = {"111": dict(base, name="Popular"), "333": dict(base, name="Also popular", recommendations={"total": 0})}
+        page = steam_results(steam_row("111", today, 80), steam_row("222", today, 12), steam_row("333", today, 60))
+        with mock.patch.object(common, "get_json", return_value=page), \
+                mock.patch.object(steam.time, "sleep"), \
+                mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]) as app_details:
+            offers = steam.source_steam({}, [], 30, 50)
+        self.assertEqual([c.args[0] for c in app_details.call_args_list], ["111", "333"])  # 222 skipped on the row
+        self.assertEqual([o.title for o in offers], ["Popular", "Also popular"])
+
     def test_f2p_game_found_old_game_stops(self):
         today = datetime.now(timezone.utc).strftime("%d %b %Y")
         details = {
@@ -515,7 +536,8 @@ class SteamFilterTests(unittest.TestCase):
         rows = steam.parse_search_rows(steam_row("42", "7 Dec, 2026", 1234) + steam_row("43", "Coming soon"))
         self.assertEqual(rows[0][0], "42")
         self.assertEqual(rows[0][1].isoformat(), "2026-12-07")
-        self.assertEqual(rows[1], ("43", None))
+        self.assertEqual(rows[0][2], 1234)
+        self.assertEqual(rows[1], ("43", None, 0))
 
     def test_empty_search_is_reported(self):
         problems = []
