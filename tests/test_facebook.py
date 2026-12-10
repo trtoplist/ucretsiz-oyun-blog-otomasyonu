@@ -166,20 +166,21 @@ class MainTests(unittest.TestCase):
 
     def test_new_post_also_goes_out_as_reel_on_this_page(self):
         self.enable_reel()
-        with mock.patch.object(facebook_share, "reel_video", return_value=b"mp4") as make, \
+        with mock.patch.object(facebook_share, "reel_video", return_value=(b"mp4", b"jpg")) as make, \
                 mock.patch.object(facebook_share, "upload_video", return_value={"success": True}) as up, \
-                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"},
+                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"}, {"success": True},
                            {"success": True, "post_id": "rl1"}, {"from": {"id": PAGE}}, {"id": "rc1"}) as call:
             self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
         self.assertEqual(make.call_args[0][0]["title"], "Die Young")
-        start, finish = call.call_args_list[3], call.call_args_list[4]
+        start, thumb, finish = call.call_args_list[3], call.call_args_list[4], call.call_args_list[5]
+        self.assertEqual((thumb[0][1], thumb[0][3], thumb[1]["photo"]), ("777/thumbnails", {"is_preferred": "true"}, b"jpg"))
         self.assertEqual((start[0][1], start[0][3]), (f"{PAGE}/video_reels", {"upload_phase": "start"}))
         self.assertEqual(up.call_args[0][1:], ("777", b"mp4"))
         self.assertEqual(finish[0][1], f"{PAGE}/video_reels")
         self.assertEqual(finish[0][3]["video_state"], "PUBLISHED")
         self.assertIn("link ilk yorumda", finish[0][3]["description"])
         self.assertNotIn("http", finish[0][3]["description"])
-        comment = call.call_args_list[6]
+        comment = call.call_args_list[7]
         self.assertEqual(comment[0][1], "777/comments")
         self.assertIn("https://", comment[0][3]["message"])
         record = json.loads(self.sent_path.read_text())["sent"]["p1"]
@@ -194,7 +195,7 @@ class MainTests(unittest.TestCase):
 
     def test_failed_reel_keeps_post_and_reports(self):
         self.enable_reel()
-        with mock.patch.object(facebook_share, "reel_video", return_value=b"mp4"), \
+        with mock.patch.object(facebook_share, "reel_video", return_value=(b"mp4", b"jpg")), \
                 mock.patch.object(facebook_share, "upload_video", return_value={"error": {"message": "x"}}), \
                 self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"}) as call:
             self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
@@ -256,6 +257,8 @@ class ReelVideoTests(unittest.TestCase):
             gen = frames(cover, {"title": title, "store": store, "timed": "0"}, None)
             first = next(gen)
             self.assertEqual(first.size, (1080, 1920))
+        from src.facebook_reel import poster
+        self.assertTrue(poster(cover, {"title": "Die Young", "store": "GOG"}).startswith(b"\xff\xd8"))
 
 
 class SecurityTests(unittest.TestCase):
