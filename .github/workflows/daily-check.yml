@@ -28,8 +28,15 @@ jobs:
     steps:
       - name: Epic tanı (geçici)
         run: |
-          curl -s -m 30 -b "birthtime=0; mature_content=1; wants_mature_content=1; lastagecheckage=1-0-1990" "https://store.steampowered.com/app/204450/?cc=tr&l=english" > p.html; wc -c p.html; grep -o "agecheck" p.html | head -1
-          grep -io "free to keep[^<]*\|before [0-9]\{1,2\} [A-Z][a-z]\{2\}[^<]*\|discount_countdown[^>]*>[^<]*\|DiscountCountdown[^)]*)" p.html | head -5
+          for st in 0 100 200 300; do curl -s -m 30 "https://store.steampowered.com/search/results/?category1=998&maxprice=free&sort_by=Released_DESC&cc=tr&l=english&count=100&infinite=1&start=$st" | python3 -c "
+          import json,sys,re
+          h=json.load(sys.stdin)['results_html']
+          rows=re.split(r'(?=<a\s[^>]*class=\"search_result_row)',h)
+          for r in rows:
+            m=re.search(r'of the ([\d,.]+) user reviews',r); d=re.search(r'search_released[^>]*>\s*([^<]*?)\s*<',r); t=re.search(r'class=\"title\">([^<]*)',r)
+            if m and int(re.sub(r'[,.]','',m.group(1)))>=20: print('ROW',d and d.group(1),'|',m.group(1),'|',t and t.group(1))
+          print('LAST', d and d.group(1))
+          "; done
       - name: Kaynak kodunu al
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
