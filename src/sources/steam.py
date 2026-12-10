@@ -102,6 +102,8 @@ STEAM_JUNK_RE = re.compile(
     r"colou?r(?:ing)? by number|coloring|idle)\b|duvar kâğıdı",
     re.IGNORECASE,
 )
+# Recep (2026-12-10): no games whose name is in Chinese, Japanese or Korean script.
+NON_LATIN_TITLE_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
 STEAM_EXCLUDED_GENRES = frozenset({"utilities", "yardımcı araçlar", "design & illustration", "tasarım ve illüstrasyon",
                                    "animation & modeling", "education", "eğitim", "software training",
                                    "audio production", "video production", "photo editing", "web publishing",
@@ -209,7 +211,8 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
             continue
         title = str(data.get("name") or "").strip()
         description = clean_store_description(data.get("short_description"))
-        if not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title):
+        if (not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title)
+                or NON_LATIN_TITLE_RE.search(title)):
             continue
         requirements_obj = data.get("pc_requirements") or {}
         requirements = clean_html(requirements_obj.get("minimum") or "")

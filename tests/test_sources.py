@@ -107,6 +107,12 @@ class SteamTests(unittest.TestCase):
         p.feed(STEAM_PAGE)
         self.assertEqual(p.ids, ["111", "222"])
 
+    def test_cjk_titles_left_out(self):
+        for title in ["星空轨迹", "ネコぱら セカイコネクト", "《爱，死亡，我的女儿》", "1.76流派传奇"]:
+            self.assertTrue(steam.NON_LATIN_TITLE_RE.search(title), title)
+        for title in ["Lumanto", "İğüşöç Oyun", "Pokémon-like: Déjà Vu", "Terminus: Day Zero"]:
+            self.assertFalse(steam.NON_LATIN_TITLE_RE.search(title), title)
+
     def test_review_threshold_on_row_and_details(self):
         today = datetime.now(timezone.utc).strftime("%d %b %Y")
         base = {"type": "game", "is_free": True, "short_description": "Short text.", "release_date": {"date": today},
