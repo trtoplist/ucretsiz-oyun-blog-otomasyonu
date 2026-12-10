@@ -30,6 +30,11 @@ on:
         description: "Tek seferlik: en yeni Reels'e (en yeni yazıya aitse) sayfa adına link yorumu ekler"
         type: boolean
         default: false
+      facebook_page:
+        description: "Facebook örnekleri hangi sayfaya: both (ikisi), tr (Bedava Oyun Alarmı) ya da en (Free Game Alarm)"
+        type: choice
+        options: [both, tr, en]
+        default: both
       test_alert:
         description: "Deneme: hata bildirimini yöneticiye özelden gönderir (kanala bir şey gitmez)"
         type: boolean
@@ -99,7 +104,7 @@ jobs:
       - name: Yeni yayınları Facebook sayfasında paylaş
         # Only the Page in config.json (facebook_page_id); the code checks the token belongs to it.
         # Runs even if the Telegram step failed, so one channel's problem never blocks the other.
-        if: ${{ !cancelled() && env.TEST_LATEST != '1' }}
+        if: ${{ !cancelled() && env.TEST_LATEST != '1' && inputs.facebook_page != 'en' }}
         env:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -108,6 +113,17 @@ jobs:
           FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
           FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
         run: python -m src.facebook_share
+      - name: Yeni yayınları İngilizce Facebook sayfasında paylaş
+        # Only the English Page in config.json (facebook_en_page_id); the code checks the token belongs to it.
+        if: ${{ !cancelled() && env.TEST_LATEST != '1' && inputs.facebook_page != 'tr' }}
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          FACEBOOK_EN_PAGE_TOKEN: ${{ secrets.FACEBOOK_EN_PAGE_TOKEN }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+        run: python -m src.facebook_share --lang=en
       - name: Gönderim kaydını sakla
         # always(): a message sent before a later failure must still be recorded to avoid reposting it.
         if: ${{ always() && env.DRY_RUN != '1' && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
@@ -116,7 +132,7 @@ jobs:
         run: |
           set -euo pipefail
           files=""
-          for f in data/telegram_sent.json data/facebook_sent.json; do [ -f "$f" ] && files="$files $f"; done
+          for f in data/telegram_sent.json data/facebook_sent.json data/facebook_en_sent.json; do [ -f "$f" ] && files="$files $f"; done
           [ -n "$files" ] || { echo "Kayıt dosyası yok."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

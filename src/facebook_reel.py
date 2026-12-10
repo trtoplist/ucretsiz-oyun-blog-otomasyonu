@@ -16,7 +16,7 @@ import shutil
 import sys
 import subprocess
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -77,13 +77,30 @@ def _put(frame: Image.Image, im: Image.Image, cx: float, cy: float, alpha: float
 
 POSTER_T = 6.5  # everything is on screen by then
 
+# On-screen words for each Page: the Turkish "Bedava Oyun Alarmı" and the English "Free Game Alarm".
+LABELS = {
+    "tr": {"header": "BEDAVA OYUN ALARMI", "free": "ÜCRETSİZ", "price": "Normal fiyatı {}",
+           "note": "LİNK İLK YORUMDA", "url": "facebook.com/BedavaOyunAlarmi"},
+    "en": {"header": "FREE GAME ALARM", "free": "FREE", "price": "Regular price {}",
+           "note": "LINK IN FIRST COMMENT", "url": "facebook.com/FreeGameAlarm"},
+}
+EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def en_end_text(end: datetime | None, free_to_play: bool) -> str:
+    if end is not None:
+        utc = end.astimezone(timezone.utc)
+        return f"Ends {EN_MONTHS[utc.month - 1]} {utc.day}, {utc:%H:%M} UTC"
+    return "Free to Play" if free_to_play else "Limited time!"
+
 
 def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
-          note_text: str = "LİNK İLK YORUMDA"):
+          note_text: str | None = None, lang: str = "tr"):
     """A function that draws the video's RGB frame at time t (seconds)."""
+    words = LABELS["en" if lang == "en" else "tr"]
     cover = cover.convert("RGB")
     bg = background(cover)
-    header = _pill("BEDAVA OYUN ALARMI", font("InterDisplay-Black.otf", 56), RED, WHITE)
+    header = _pill(words["header"], font("InterDisplay-Black.otf", 56), RED, WHITE)
 
     scale = min(960 / cover.width, 560 / cover.height)
     cw, ch = max(1, int(cover.width * scale)), max(1, int(cover.height * scale))
@@ -103,7 +120,7 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
         items.append((logo, y + 48, 0.9))
         y += 96 + 40
     elif info.get("store"):
-        badge = _pill(tr_upper(info["store"]), font("Inter-Bold.otf", 44), (30, 34, 46), WHITE)
+        badge = _pill(info["store"].upper() if lang == "en" else tr_upper(info["store"]), font("Inter-Bold.otf", 44), (30, 34, 46), WHITE)
         items.append((badge, y + 16 + badge.height / 2, 0.9))
         y += 16 + badge.height + 30
     title = info.get("title", "") if SUPPORTED.fullmatch(info.get("title", "")) else ""
@@ -114,18 +131,18 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
             items.append((im, y + im.height / 2, 1.3 + 0.12 * i))
             y += im.height + 10
     y += 26
-    free = _text("ÜCRETSİZ", font("InterDisplay-Black.otf", 150), GREEN)
+    free = _text(words["free"], font("InterDisplay-Black.otf", 150), GREEN)
     free_y = y + free.height / 2
     y += free.height + 14
     free_to_play = info.get("timed") == "0"
     if info.get("price") and not free_to_play:
-        price = _text(f"Normal fiyatı {info['price']}", font("Inter-Bold.otf", 50), GREY)
+        price = _text(words["price"].format(info["price"]), font("Inter-Bold.otf", 50), GREY)
         items.append((price, y + price.height / 2, 3.1))
         y += price.height + 24
-    last = _text(end_text(end, free_to_play), font("Inter-Bold.otf", 56), YELLOW)
+    last = _text((en_end_text if lang == "en" else end_text)(end, free_to_play), font("Inter-Bold.otf", 56), YELLOW)
     items.append((last, y + last.height / 2, 3.6))
-    note = _pill(note_text, font("InterDisplay-Black.otf", 46), WHITE, (12, 14, 22))
-    url = _text("facebook.com/BedavaOyunAlarmi", font("Inter-SemiBold.otf", 38), GREY)
+    note = _pill(note_text or words["note"], font("InterDisplay-Black.otf", 46), WHITE, (12, 14, 22))
+    url = _text(words["url"], font("Inter-SemiBold.otf", 38), GREY)
 
     dark = Image.new("RGBA", (W, H), (*BG, 255))
 
@@ -163,24 +180,24 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
 
 
 def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
-           note_text: str = "LİNK İLK YORUMDA"):
+           note_text: str | None = None, lang: str = "tr"):
     """Yield the video's RGB frames. The first frame is the finished picture, so that whatever Facebook
     picks as the cover (the story preview uses the first frame) shows the whole offer, not a blur."""
-    draw = scene(cover, info, end, note_text)
+    draw = scene(cover, info, end, note_text, lang)
     yield draw(POSTER_T)
     for n in range(1, int(FPS * DURATION)):
         yield draw(n / FPS)
 
 
-def poster(cover: Image.Image, info: dict[str, str], end: datetime | None = None) -> bytes:
+def poster(cover: Image.Image, info: dict[str, str], end: datetime | None = None, lang: str = "tr") -> bytes:
     """JPEG of the finished picture, uploaded as the Reel's cover (thumbnail)."""
     out = io.BytesIO()
-    scene(cover, info, end)(POSTER_T).save(out, format="JPEG", quality=90)
+    scene(cover, info, end, lang=lang)(POSTER_T).save(out, format="JPEG", quality=90)
     return out.getvalue()
 
 
 
-def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None = None) -> bytes:
+def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None = None, lang: str = "tr") -> bytes:
     """MP4 bytes of the Reel for one offer. Raises RuntimeError when ffmpeg fails or is missing."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
@@ -199,7 +216,7 @@ def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None =
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err_file)
             assert proc.stdin is not None
             try:
-                for frame in frames(cover, info, end):
+                for frame in frames(cover, info, end, lang=lang):
                     proc.stdin.write(frame.tobytes())
             except BrokenPipeError:
                 pass
@@ -214,14 +231,14 @@ def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None =
         return out.read_bytes()
 
 
-def reel_video(info: dict[str, str], end: datetime | None = None) -> tuple[bytes, bytes] | None:
+def reel_video(info: dict[str, str], end: datetime | None = None, lang: str = "tr") -> tuple[bytes, bytes] | None:
     """Download the offer's cover and make the Reel (MP4, cover JPEG), or None when not possible."""
     cover = download_image(info.get("image", ""))
     if cover is None:
         print("Reels: kapak indirilemedi", file=sys.stderr)
         return None
     try:
-        return render_reel(cover, info, end), poster(cover, info, end)
+        return render_reel(cover, info, end, lang), poster(cover, info, end, lang)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"Reels: video üretilemedi: {type(exc).__name__}: {exc}", file=sys.stderr)
         return None

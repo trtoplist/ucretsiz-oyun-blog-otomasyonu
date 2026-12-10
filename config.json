@@ -15,5 +15,8 @@
   "facebook_enabled": true,
   "facebook_page_id": "434260196674131",
   "facebook_link_in_comment": true,
-  "facebook_story_enabled": false
+  "facebook_story_enabled": false,
+  "facebook_en_enabled": true,
+  "facebook_en_page_id": "1496993810169803",
+  "facebook_en_link_in_comment": true
 }

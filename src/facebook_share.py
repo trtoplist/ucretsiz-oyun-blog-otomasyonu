@@ -28,6 +28,11 @@ cannot carry a clickable link, so the Page adds the blog link as the Reel's firs
 video that Facebook says belongs to this Page) and the text says so. A Reel that fails is reported,
 not retried.
 
+English Page (run with --lang en): the same flow, in English, on a second Page, "Free Game Alarm"
+(config facebook_en_enabled / facebook_en_page_id, secret FACEBOOK_EN_PAGE_TOKEN, record
+data/facebook_en_sent.json). The same safety holds: its token must belong to exactly that Page,
+and appsecret_proof is sent. It never posts stories (Facebook shares Reels to the story itself).
+
 The first run only records the posts that are already live, so the Page is not flooded with old
 posts. A shared timed offer that ends within 24 hours gets one "son şans" post.
 """
@@ -54,6 +59,8 @@ from .telegram_share import end_time, live_posts, parse_post
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SENT_PATH = ROOT / "data" / "facebook_sent.json"
+SENT_PATH_EN = ROOT / "data" / "facebook_en_sent.json"
+LANG = "tr"  # "en" while main() runs for the English Page
 GRAPH = "https://graph.facebook.com/v27.0"
 RUPLOAD = "https://rupload.facebook.com/video-upload/v27.0"
 MAX_PER_RUN = 3
@@ -69,6 +76,20 @@ BASE_TAGS = ["#BedavaOyun", "#ÜcretsizOyun"]
 TAIL_TAGS = ["#PCOyun", "#OyunFırsatı"]
 
 
+EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+EN_BASE_TAGS = ["#FreeGames", "#FreePCGames"]
+EN_TAIL_TAGS = ["#PCGaming", "#Giveaway"]
+
+
+def sent_path() -> Path:
+    return SENT_PATH_EN if LANG == "en" else SENT_PATH
+
+
+def en_date(moment: datetime) -> str:
+    utc = moment.astimezone(timezone.utc)
+    return f"{EN_MONTHS[utc.month - 1]} {utc.day}, {utc.year}, {utc:%H:%M} UTC"
+
+
 def tr_date(moment: datetime) -> str:
     local = moment.astimezone(TR_TZ)
     return f"{local.day} {MONTHS[local.month - 1]} {local.year}, {local:%H:%M}"
@@ -82,10 +103,10 @@ def game_hashtag(title: str) -> str:
 
 def hashtags(info: dict[str, str]) -> str:
     store = info.get("store", "").strip().lower()
-    tags = list(BASE_TAGS)
+    tags = list(EN_BASE_TAGS if LANG == "en" else BASE_TAGS)
     if STORE_TAG.get(store):
         tags.append(STORE_TAG[store])
-    tags += TAIL_TAGS
+    tags += EN_TAIL_TAGS if LANG == "en" else TAIL_TAGS
     game = game_hashtag(info.get("title", ""))
     if game and game not in tags:
         tags.append(game)
@@ -96,15 +117,48 @@ COMMENT_HINT = "👇 Nasıl alınır? Adım adım anlatım ve link ilk yorumda!"
 MAX_COMMENT_ATTEMPTS = 5
 
 
+EN_COMMENT_HINT = "👇 How to claim it? Step-by-step guide and link in the first comment!"
+
+
 def link_line(url: str, link_in_comment: bool) -> str:
+    if LANG == "en":
+        return EN_COMMENT_HINT if link_in_comment else f"👉 How to claim: {url}"
     return COMMENT_HINT if link_in_comment else f"👉 Nasıl alınır: {url}"
 
 
 def comment_text(info: dict[str, str]) -> str:
+    if LANG == "en":
+        return f"🎁 How to claim {info['title']}, step by step 👉 {info['url']}"
     return f"🎁 {info['title']} nasıl alınır, adım adım anlattık 👉 {info['url']}"
 
 
+def en_where(info: dict[str, str]) -> str:
+    store = info.get("store", "").strip()
+    return f" on {store}" if store else ""
+
+
+def build_message_en(info: dict[str, str], link_in_comment: bool = True) -> str:
+    free_to_play = info.get("timed") == "0"
+    lines = ["🚨 FREE GAME ALERT! 🚨", "", f"🎮 {info['title']} is 100% FREE{en_where(info)} right now!"]
+    if info.get("price"):
+        lines.append(f"💸 Regular price {info['price']}, today FREE 🔥")
+    end = end_time(info)
+    if end:
+        lines.append(f"⏰ Free until: {en_date(end)}")
+    elif free_to_play:
+        lines.append("⏰ Free to Play, no time limit")
+    else:
+        lines.append("⏰ Limited time, don't miss it!")
+    lines.append("Add it to your library and play anytime ✅" if free_to_play
+                 else "Claim it once, keep it forever ✅")
+    lines += ["", link_line(info["url"], link_in_comment), "", "Tag a friend so they don't miss it 👇", "",
+              hashtags(info)]
+    return "\n".join(lines)
+
+
 def build_message(info: dict[str, str], link_in_comment: bool = True) -> str:
+    if LANG == "en":
+        return build_message_en(info, link_in_comment)
     store = info.get("store", "").strip()
     where = STORE_LOCATIVE.get(store.lower(), f"{store} mağazasında" if store else "")
     free_to_play = info.get("timed") == "0"
@@ -131,6 +185,15 @@ def build_reminder(info: dict[str, str], now: datetime, link_in_comment: bool = 
     assert end is not None
     left = end - now
     hours = int(left.total_seconds() // 3600)
+    if LANG == "en":
+        return "\n".join([
+            "⏰ LAST CHANCE! Free game ending soon ⏰", "",
+            f"🎮 {'Less than 1 hour' if hours < 1 else f'About {hours} hours'} left to grab {info['title']}!",
+            f"Free until: {en_date(end)}", "",
+            "Grab it now and keep it forever ✅",
+            link_line(info["url"], link_in_comment), "",
+            hashtags(info),
+        ])
     remaining = "1 saatten az" if hours < 1 else f"yaklaşık {hours} saat"
     return "\n".join([
         "⏰ SON ŞANS! Bedava oyun bitiyor ⏰", "",
@@ -275,6 +338,13 @@ def post_story(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, st
 
 
 def reel_text(info: dict[str, str]) -> str:
+    if LANG == "en":
+        lines = [f"🎮 {info['title']} is FREE{en_where(info)} right now!"]
+        end = end_time(info)
+        if end:
+            lines.append(f"⏰ Free until: {en_date(end)}")
+        lines += [EN_COMMENT_HINT, "", hashtags(info) + " #Reels"]
+        return "\n".join(lines)
     store = info.get("store", "").strip()
     where = STORE_LOCATIVE.get(store.lower(), f"{store} mağazasında" if store else "")
     lines = [f"🎮 {info['title']} şu an {where} ÜCRETSİZ!".replace("  ", " ")]
@@ -316,7 +386,7 @@ def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str
 
     Returns (published, Reel id or error, comment error or "").
     """
-    made = reel_video(info, end_time(info))
+    made = reel_video(info, end_time(info), LANG)
     if made is None:
         return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)", ""
     video, cover = made
@@ -341,10 +411,11 @@ def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str
 
 
 def save_state(state: dict[str, Any]) -> None:
-    SENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = SENT_PATH.with_suffix(".json.tmp")
+    path = sent_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, SENT_PATH)
+    os.replace(tmp, path)
 
 
 def https_url(url: str) -> str:
@@ -393,17 +464,27 @@ def send_reminders(token: str, page_id: str, posts: list[dict[str, Any]], sent: 
 
 
 def main(argv: list[str] | None = None, service: Any = None) -> int:
+    global LANG
     args = sys.argv[1:] if argv is None else argv
+    LANG = "en" if "--lang=en" in args else "tr"
+    try:
+        return run(args, service)
+    finally:
+        LANG = "tr"
+
+
+def run(args: list[str], service: Any = None) -> int:
     dry_run = "--dry-run" in args or os.environ.get("DRY_RUN") == "1"
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    page_id = str(config.get("facebook_page_id") or "").strip()
-    if not config.get("facebook_enabled") or not page_id.isdigit():
-        print("Facebook paylaşımı kapalı (config.json: facebook_enabled / facebook_page_id).")
+    prefix, secret = ("facebook_en_", "FACEBOOK_EN_PAGE_TOKEN") if LANG == "en" else ("facebook_", "FACEBOOK_PAGE_TOKEN")
+    page_id = str(config.get(f"{prefix}page_id") or "").strip()
+    if not config.get(f"{prefix}enabled") or not page_id.isdigit():
+        print(f"Facebook paylaşımı kapalı (config.json: {prefix}enabled / {prefix}page_id).")
         return 0
-    token = os.environ.get("FACEBOOK_PAGE_TOKEN", "").strip()
+    token = os.environ.get(secret, "").strip()
     blog_id = os.environ.get("BLOGGER_BLOG_ID", "").strip()
     if not token and not dry_run:
-        print("FACEBOOK_PAGE_TOKEN secret'ı yok; Facebook paylaşımı atlandı.")
+        print(f"{secret} secret'ı yok; Facebook paylaşımı atlandı.")
         return 0
     if not blog_id:
         print("BLOGGER_BLOG_ID secret eksik.", file=sys.stderr)
@@ -419,10 +500,11 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         service = blogger_service()
     posts = live_posts(service, blog_id)
     now_dt = datetime.now(timezone.utc)
-    link_in_comment = config.get("facebook_link_in_comment", True) is not False
+    link_in_comment = config.get(f"{prefix}link_in_comment", True) is not False
 
-    story_enabled = config.get("facebook_story_enabled", True) is not False
-    reel_enabled = config.get("facebook_reel_enabled", True) is not False
+    # the English Page never posts stories: Facebook turns its Reels into stories by itself
+    story_enabled = LANG != "en" and config.get("facebook_story_enabled", True) is not False
+    reel_enabled = config.get(f"{prefix}reel_enabled", True) is not False
 
     if os.environ.get("FACEBOOK_REEL_TEST") == "1":
         newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
@@ -462,7 +544,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         print(f"Reels link yorumu eklendi: {info['title']}" if ok else f"Reels link yorumu eklenemedi: {detail}")
         return 0 if ok else 1
 
-    if os.environ.get("FACEBOOK_STORY_TEST") == "1":
+    if os.environ.get("FACEBOOK_STORY_TEST") == "1" and LANG != "en":
         newest = max(posts, key=lambda p: str(p.get("published") or ""), default=None)
         if newest is None:
             print("Blogda yayındaki yazı yok; örnek hikâye paylaşılamadı.", file=sys.stderr)
@@ -494,7 +576,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
         print("Örnek Facebook'ta paylaşıldı." + (f" Link yorumu eklenemedi: {problem}" if problem else ""))
         return 1 if problem else 0
 
-    if not SENT_PATH.exists():
+    if not sent_path().exists():
         if dry_run:
             print(f"KURU ÇALIŞTIRMA: ilk kurulum {len(posts)} eski yazıyı paylaşılmış sayardı.")
         else:
@@ -503,7 +585,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
             print(f"İlk kurulum: {len(posts)} yayındaki yazı paylaşılmış sayıldı; sayfaya eski yazı atılmadı.")
         return 0
 
-    state = json.loads(SENT_PATH.read_text(encoding="utf-8"))
+    state = json.loads(sent_path().read_text(encoding="utf-8"))
     sent: dict[str, Any] = state.setdefault("sent", {})
     pending = sorted((p for p in posts if str(p["id"]) not in sent), key=lambda p: str(p.get("published") or ""))
     failures = 0 if dry_run else retry_comments(token, page_id, sent, state)
