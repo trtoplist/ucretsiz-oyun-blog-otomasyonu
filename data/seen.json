@@ -1482,13 +1482,22 @@
       "title": "Liar's Poker",
       "created_at": "2026-12-10T17:20:49.246145+00:00",
       "url": "https://store.steampowered.com/app/5370790/"
+    },
+    "steam:204450:promo": {
+      "title": "Call of Juarez: Gunslinger",
+      "created_at": "2026-12-10T17:33:56.923908+00:00",
+      "url": "https://store.steampowered.com/app/204450/"
+    },
+    "epic:641526672f1141f68b0c0d2ae293e523:2026-12-10T16:00:00+00:00:2026-12-17T16:00:00+00:00": {
+      "title": "Skull and Bones Deluxe Edition",
+      "created_at": "2026-12-10T17:33:56.923908+00:00",
+      "url": "https://store.epicgames.com/tr/p/skull-and-bones--deluxe-edition"
     }
   },
   "translation_usage": {
-    "2026-12-10": 4218
+    "2026-12-10": 4704
   },
   "translation_failures": {
-    "epic:641526672f1141f68b0c0d2ae293e523:2026-12-10T16:00:00+00:00:2026-12-17T16:00:00+00:00": 1,
-    "steam:5527850": 1
+    "steam:5527850": 2
   }
 }
