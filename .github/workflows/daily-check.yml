@@ -26,6 +26,15 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
       TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
     steps:
+      - name: Epic tanı (geçici)
+        run: |
+          curl -s "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=tr-TR&country=TR&allowCountries=TR" | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          for e in d['data']['Catalog']['searchStore']['elements']:
+            p=(e.get('promotions') or {})
+            print(e.get('title'),'|',e.get('offerType'),'|',e['price']['totalPrice'].get('discountPrice'),e['price']['totalPrice'].get('originalPrice'),'|',[ (o.get('startDate'),o.get('endDate')) for g in p.get('promotionalOffers') or [] for o in g.get('promotionalOffers') or []],'| up:',[ (o.get('startDate')) for g in p.get('upcomingPromotionalOffers') or [] for o in g.get('promotionalOffers') or []],'| slug:',[m.get('pageSlug') for m in (e.get('catalogNs') or {}).get('mappings') or []],e.get('productSlug'),[m.get('pageSlug') for m in e.get('offerMappings') or []],'| desc:',bool(e.get('description')))
+          "
       - name: Kaynak kodunu al
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
