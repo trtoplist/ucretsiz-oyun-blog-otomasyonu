@@ -119,10 +119,6 @@ ROW_RELEASED_RE = re.compile(r'class="search_released[^"]*">\s*([^<]*?)\s*<')
 ROW_REVIEWS_RE = re.compile(r"of the ([\d,.]+) user reviews", re.IGNORECASE)
 
 
-def steam_review_count(data: dict[str, Any]) -> int:
-    total = (data.get("recommendations") or {}).get("total") if isinstance(data.get("recommendations"), dict) else 0
-    return total if isinstance(total, int) and total > 0 else 0
-
 
 def parse_search_rows(results_html: str) -> list[tuple[str, date | None, int]]:
     """(app id, release day, review count) for each row of Steam's search results (English page)."""
@@ -178,10 +174,14 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
             continue
         # The review count on the search row saves an appdetails call for games without traction.
         # Not marked as seen: a game is checked again on later runs and drafted once it has enough.
+        if f"steam:{app_id}" not in seen and reviews < min_reviews and min_reviews:
+            low = locals().setdefault("_low", [])
+            low.append(app_id)
         if f"steam:{app_id}" in seen or reviews < min_reviews or app_id in candidates:
             continue
         candidates.append(app_id)
-    print("TANI adaylar", len(candidates), candidates[:40])
+    print("TANI 50 altı (taslak yok):", len(locals().get("_low", [])))
+    print("TANI ayrıntısı bakılan aday:", len(candidates))
     found: list[Offer] = []
     failures = 0
     for index, app_id in enumerate(candidates[:STEAM_MAX_DETAILS]):
@@ -201,29 +201,24 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
             problems.append(f"Steam app {app_id}: {type(exc).__name__}")
             continue
         if not data or data.get("type") != "game" or data.get("is_free") is not True:
-            print("TANI tür/free", app_id, data and data.get("type"), data and data.get("is_free"))
-            continue
+            print("TANI ELENDİ", app_id, (data or {}).get("name"), "-", "tür/ücretsiz değil"); continue
         release = data.get("release_date") or {}
         release_text = str(release.get("date") or "").strip()
         release_day = steam_release_day(release_text)
         if not release_day or release_day < cutoff:
-            print("TANI tarih", app_id, release_text)
-            continue
+            print("TANI ELENDİ", app_id, (data or {}).get("name"), "-", "30 günden eski"); continue
         genres = steam_genres(data)
         if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
-            print("TANI F2P türü yok", app_id, data.get("name"), genres)
-            continue
+            print("TANI ELENDİ", app_id, (data or {}).get("name"), "-", "F2P türü yok"); continue
         if any(g.lower() in STEAM_EXCLUDED_GENRES for g in genres):
-            continue
+            print("TANI ELENDİ", app_id, (data or {}).get("name"), "-", "yazılım türü"); continue
         title = str(data.get("name") or "").strip()
         description = clean_store_description(data.get("short_description"))
         if not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title):
-            continue
-        if steam_review_count(data) < min_reviews:
-            print("TANI inceleme", app_id, data.get("name"), steam_review_count(data))
-            continue
+            print("TANI ELENDİ", app_id, (data or {}).get("name"), "-", "çöp başlık (idle/prologue vb.)"); continue
         requirements_obj = data.get("pc_requirements") or {}
         requirements = clean_html(requirements_obj.get("minimum") or "")
+        print("TANI GEÇTİ", app_id, title)
         found.append(Offer(oid, title, description, "Steam", f"https://store.steampowered.com/app/{app_id}/",
                            steam_image(data), genres[:3], requirements, "Süresiz ücretsiz (oynaması ücretsiz)", None,
                            f"Steam Türkiye resmî mağaza kataloğu · çıkış: {release_text}",
@@ -313,6 +308,7 @@ def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer
         if not title or not description or common.EXCLUDED_RE.search(title):
             continue
         requirements = clean_html((data.get("pc_requirements") or {}).get("minimum") or "")
+        print("TANI GEÇTİ", app_id, title)
         found.append(Offer(oid, title, description, "Steam", f"https://store.steampowered.com/app/{app_id}/",
                            steam_image(data), genres[:3], requirements, "Süreli ücretsiz kampanya", promo_end(app_id),
                            "Steam Türkiye resmî mağaza kataloğu · %100 indirim",

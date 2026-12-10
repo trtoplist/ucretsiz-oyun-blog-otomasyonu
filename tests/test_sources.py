@@ -111,15 +111,16 @@ class SteamTests(unittest.TestCase):
         today = datetime.now(timezone.utc).strftime("%d %b %Y")
         base = {"type": "game", "is_free": True, "short_description": "Short text.", "release_date": {"date": today},
                 "genres": [{"description": "Free to Play"}]}
-        details = {"111": dict(base, name="Popular", recommendations={"total": 80}),
-                   "333": dict(base, name="Row lies", recommendations={"total": 10})}
+        # appdetails often reports no recommendations for new games (Lumanto: 73 reviews, total 0),
+        # so only the search row's count is used
+        details = {"111": dict(base, name="Popular"), "333": dict(base, name="Also popular", recommendations={"total": 0})}
         page = steam_results(steam_row("111", today, 80), steam_row("222", today, 12), steam_row("333", today, 60))
         with mock.patch.object(common, "get_json", return_value=page), \
                 mock.patch.object(steam.time, "sleep"), \
                 mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]) as app_details:
             offers = steam.source_steam({}, [], 30, 50)
         self.assertEqual([c.args[0] for c in app_details.call_args_list], ["111", "333"])  # 222 skipped on the row
-        self.assertEqual([o.title for o in offers], ["Popular"])
+        self.assertEqual([o.title for o in offers], ["Popular", "Also popular"])
 
     def test_f2p_game_found_old_game_stops(self):
         today = datetime.now(timezone.utc).strftime("%d %b %Y")
