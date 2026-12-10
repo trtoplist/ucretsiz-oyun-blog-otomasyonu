@@ -1412,10 +1412,35 @@
       "title": "Elemental Knights Online",
       "created_at": "2026-12-09T17:01:31.427463+00:00",
       "url": "https://store.steampowered.com/app/4770480/"
+    },
+    "steam:5201590": {
+      "title": "ガチャプレイファイト",
+      "created_at": "2026-12-10T03:01:27.392725+00:00",
+      "url": "https://store.steampowered.com/app/5201590/"
+    },
+    "steam:5144040": {
+      "title": "露娜2：拾光之约",
+      "created_at": "2026-12-10T03:01:27.392725+00:00",
+      "url": "https://store.steampowered.com/app/5144040/"
+    },
+    "steam:5607720": {
+      "title": "Lobotomy Man",
+      "created_at": "2026-12-10T03:01:27.392725+00:00",
+      "url": "https://store.steampowered.com/app/5607720/"
+    },
+    "steam:5571110": {
+      "title": "Cry( ) Still",
+      "created_at": "2026-12-10T03:01:27.392725+00:00",
+      "url": "https://store.steampowered.com/app/5571110/"
+    },
+    "steam:5553130": {
+      "title": "Neuroflux",
+      "created_at": "2026-12-10T03:01:27.392725+00:00",
+      "url": "https://store.steampowered.com/app/5553130/"
     }
   },
   "translation_usage": {
-    "2026-12-09": 4042
+    "2026-12-10": 1098
   },
   "translation_failures": {}
 }
