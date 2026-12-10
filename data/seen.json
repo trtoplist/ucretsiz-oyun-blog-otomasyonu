@@ -1437,10 +1437,25 @@
       "title": "Neuroflux",
       "created_at": "2026-12-10T03:01:27.392725+00:00",
       "url": "https://store.steampowered.com/app/5553130/"
+    },
+    "steam:4868630": {
+      "title": "DoNotOpenTheBox",
+      "created_at": "2026-12-10T09:01:26.110144+00:00",
+      "url": "https://store.steampowered.com/app/4868630/"
+    },
+    "steam:4532470": {
+      "title": "问鼎九州",
+      "created_at": "2026-12-10T09:01:26.110144+00:00",
+      "url": "https://store.steampowered.com/app/4532470/"
+    },
+    "steam:5354100": {
+      "title": "我在宗门寻长生",
+      "created_at": "2026-12-10T09:01:26.110144+00:00",
+      "url": "https://store.steampowered.com/app/5354100/"
     }
   },
   "translation_usage": {
-    "2026-12-10": 1098
+    "2026-12-10": 1858
   },
   "translation_failures": {}
 }
