@@ -216,6 +216,77 @@ class MainTests(unittest.TestCase):
         self.assertEqual(facebook_share.main([], service=mock.Mock()), 0)
 
 
+class EnglishPageTests(unittest.TestCase):
+    EN_PAGE = "777000"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.tr_path, self.en_path = root / "data" / "facebook_sent.json", root / "data" / "facebook_en_sent.json"
+        self.config_path = root / "config.json"
+        self.config_path.write_text(json.dumps({"facebook_enabled": True, "facebook_page_id": PAGE,
+                                                "facebook_en_enabled": True, "facebook_en_page_id": self.EN_PAGE,
+                                                "facebook_en_reel_enabled": False}), encoding="utf-8")
+        self.en_path.parent.mkdir(parents=True)
+        self.en_path.write_text(json.dumps({"sent": {}}))
+        for p in [mock.patch.object(facebook_share, "SENT_PATH", self.tr_path),
+                  mock.patch.object(facebook_share, "SENT_PATH_EN", self.en_path),
+                  mock.patch.object(facebook_share, "CONFIG_PATH", self.config_path),
+                  mock.patch.object(facebook_share, "cover_with_badge", return_value=b"jpg"),
+                  mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "FACEBOOK_EN_PAGE_TOKEN": "en",
+                                                 "FACEBOOK_PAGE_TOKEN": "tr", "DRY_RUN": "0",
+                                                 "FACEBOOK_TEST_LATEST": "0"})]:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_english_message(self):
+        end = datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)
+        info = facebook_share.parse_post(post_from(offer(original_price="$19.99", end_at=end)))
+        info["url"] = "https://example.blogspot.com/x.html"
+        with mock.patch.object(facebook_share, "LANG", "en"):
+            msg = facebook_share.build_message(info)
+            reel = facebook_share.reel_text(info)
+            comment = facebook_share.comment_text(info)
+        self.assertTrue(msg.startswith("🚨 FREE GAME ALERT! 🚨"))
+        self.assertIn("🎮 Die Young is 100% FREE on GOG right now!", msg)
+        self.assertIn("⏰ Free until: Dec 10, 2026, 16:00 UTC", msg)
+        self.assertIn("link in the first comment", msg)
+        self.assertNotIn("https://", msg)
+        self.assertIn("#FreeGames #FreePCGames #GOG #PCGaming #Giveaway #DieYoung", msg)
+        self.assertNotIn("ı", msg + reel)  # no Turkish words
+        self.assertIn("https://example.blogspot.com/x.html", comment)
+        self.assertTrue(facebook_share.build_message(info).startswith("🚨 BEDAVA"))  # Turkish again outside
+
+    def test_english_page_posts_only_to_its_own_page_with_its_own_token(self):
+        responses = [{"id": self.EN_PAGE, "name": "Free Game Alarm"}, {"id": "ph", "post_id": f"{self.EN_PAGE}_5"},
+                     {"id": "c1"}]
+        with mock.patch.object(facebook_share, "graph_call", side_effect=responses) as call, \
+                mock.patch.object(facebook_share, "post_story") as story:
+            self.assertEqual(facebook_share.main(["--lang=en"], service=MainTests.service(None, [post_from(offer())])), 0)
+        self.assertEqual(call.call_args_list[0][0][2], "en")
+        self.assertEqual(call.call_args_list[1][0][1], f"{self.EN_PAGE}/photos")
+        self.assertIn("FREE GAME ALERT", call.call_args_list[1][0][3]["message"])
+        self.assertIn("How to claim", call.call_args_list[2][0][3]["message"])
+        story.assert_not_called()  # Facebook makes stories from Reels itself
+        self.assertIn("p1", json.loads(self.en_path.read_text())["sent"])
+        self.assertFalse(self.tr_path.exists())  # Turkish record untouched
+
+    def test_turkish_token_on_english_step_stops(self):
+        with mock.patch.object(facebook_share, "graph_call", side_effect=[{"id": PAGE}]) as call:
+            self.assertEqual(facebook_share.main(["--lang=en"], service=mock.Mock()), 1)
+        self.assertEqual(call.call_count, 1)
+
+    def test_english_reel_frames(self):
+        from PIL import Image
+        from src.facebook_reel import frames, en_end_text
+        cover = Image.new("RGB", (460, 215), (40, 90, 160))
+        end = datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)
+        self.assertEqual(en_end_text(end, False), "Ends Dec 10, 16:00 UTC")
+        self.assertEqual(next(frames(cover, {"title": "Die Young", "store": "GOG", "price": "$9.99"}, end, lang="en")).size,
+                         (1080, 1920))
+
+
 class StoryImageTests(unittest.TestCase):
     def test_story_is_vertical_jpeg_for_each_store_and_any_title(self):
         import io
