@@ -413,7 +413,9 @@ def main(argv: list[str] | None = None) -> int:
     steam_taken = 0
     for offer in safe:
         # Limit is applied after translation: an untranslatable offer must not occupy the slot of a good one.
-        if offer.store == "Steam" and steam_taken >= steam_max:
+        # the per-run cap is for the flood of new free-to-play games, not for limited-time giveaways
+        steam_f2p = offer.store == "Steam" and not offer.timed
+        if steam_f2p and steam_taken >= steam_max:
             continue  # left unseen: drafted on a later run
         source_text = offer.description
         translated, charged, status = translate_description(source_text, used_today)
@@ -434,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
         offer.description = translated
         offer.translation_status = status
         translated_safe.append(offer)
-        steam_taken += offer.store == "Steam"
+        steam_taken += steam_f2p
     safe = translated_safe
     state["translation_usage"] = {usage_day: used_today}
     print(f"Resmî kaynaklardan Türkçe taslağa uygun yeni teklifler: {len(safe)}")

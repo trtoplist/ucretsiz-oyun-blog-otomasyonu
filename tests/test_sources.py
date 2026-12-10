@@ -46,6 +46,7 @@ class EpicTests(unittest.TestCase):
         self.assertEqual([o.title for o in offers], ["Skull and Bones Deluxe Edition"])
         self.assertEqual(offers[0].url, "https://store.epicgames.com/tr/p/skull-and-bones--deluxe-edition")
         self.assertEqual(offers[0].original_price, "")
+        self.assertIn("sınırlı süre için ücretsiz", offers[0].description)  # Epic gave only the title
 
     def run_epic(self, items, seen=None):
         payload = {"data": {"Catalog": {"searchStore": {"elements": items}}}}
@@ -126,6 +127,39 @@ class SteamTests(unittest.TestCase):
         self.assertEqual([o.title for o in offers], ["New F2P"])
         self.assertFalse(offers[0].timed)
         self.assertIn("Türkçe dil desteği listeleniyor", offers[0].language_support)
+
+
+class SteamPromoTests(unittest.TestCase):
+    def test_hundred_percent_off_paid_game_found_with_end_and_price(self):
+        details = {
+            "204450": {"type": "game", "is_free": False, "name": "Call of Juarez: Gunslinger",
+                       "short_description": "A wild west shooter.", "genres": [{"description": "Action"}],
+                       "price_overview": {"initial": 9900, "final": 0, "discount_percent": 100,
+                                          "initial_formatted": "₺99,00"},
+                       "header_image": "https://shared.akamai.steamstatic.com/h.jpg"},
+            "333": {"type": "game", "is_free": True, "name": "F2P", "short_description": "Always free game."},
+            "444": {"type": "game", "is_free": False, "name": "Half off", "short_description": "Half price.",
+                    "price_overview": {"initial": 9900, "final": 4950, "discount_percent": 50}},
+        }
+        page = steam_results(steam_row("204450", "1 Jan, 2013"), steam_row("333", "1 Jan, 2020"),
+                             steam_row("444", "1 Jan, 2020"))
+        end = int(datetime.now(timezone.utc).timestamp()) + 86400 * 3
+        html = f"<script>InitDailyDealTimer( $DiscountCountdown, {end} );</script>"
+        with mock.patch.object(common, "get_json", return_value=page) as get_json, \
+                mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]), \
+                mock.patch.object(steam.time, "sleep"), \
+                mock.patch.object(steam.requests, "get", return_value=mock.Mock(text=html, raise_for_status=lambda: None)):
+            offers = steam.source_steam_promos({"steam:999:promo": {}}, [])
+        self.assertEqual(get_json.call_args.kwargs["params"]["specials"], "1")
+        self.assertEqual([o.id for o in offers], ["steam:204450:promo"])
+        o = offers[0]
+        self.assertTrue(o.timed)
+        self.assertEqual(int(o.end_at.timestamp()), end)
+        self.assertEqual(o.original_price, "₺99,00")
+        with mock.patch.object(common, "get_json", return_value=page), \
+                mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details[a]), \
+                mock.patch.object(steam.time, "sleep"), mock.patch.object(steam, "promo_end", return_value=None):
+            self.assertEqual(steam.source_steam_promos({"steam:204450:promo": {}}, []), [])
 
 
 def gog_product(**over):
