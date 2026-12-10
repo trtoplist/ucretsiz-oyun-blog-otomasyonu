@@ -48,8 +48,12 @@ def source_epic(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
             continue
         title = str(item.get("title") or "").strip()
         desc = clean_store_description(item.get("description"))
-        if not title or not desc or common.EXCLUDED_RE.search(title) or MYSTERY_RE.search(title):
+        if not title or common.EXCLUDED_RE.search(title) or MYSTERY_RE.search(title):
             continue
+        if len(desc) < 40 or desc.strip().lower() == title.lower():
+            # Some giveaways (Skull and Bones, 2026-12-10) carry only the title as description.
+            desc = (f"{title}, Epic Games Store'da sınırlı süre için ücretsiz. Kampanya bitmeden hesabına "
+                    "eklediğin oyun kütüphanende kalıcı olarak kalır.")
         price = ((item.get("price") or {}).get("totalPrice") or {})
         if price.get("discountPrice") != 0:
             continue

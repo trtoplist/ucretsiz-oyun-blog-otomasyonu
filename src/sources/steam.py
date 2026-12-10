@@ -6,6 +6,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -211,8 +212,99 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 10) 
     return found
 
 
+KEEP_BEFORE_RE = re.compile(r"Free to keep when you get it before (\d{1,2}) ([A-Za-z]{3,9}) @ (\d{1,2}):(\d{2})\s*([ap]m)",
+                            re.IGNORECASE)
+COUNTDOWN_RE = re.compile(r"InitDailyDealTimer\(\s*\$DiscountCountdown\s*,\s*(\d{9,11})\s*\)")
+STEAM_PROMO_MAX = 10
+
+
+def promo_end(app_id: str) -> datetime | None:
+    """End of a Steam discount from the store page's countdown, or None if the page does not show one."""
+    try:
+        response = requests.get(f"https://store.steampowered.com/app/{app_id}/", params={"cc": "tr", "l": "english"},
+                                timeout=35, headers={"User-Agent": common.USER_AGENT},
+                                cookies={"birthtime": "0", "mature_content": "1", "wants_mature_content": "1"})
+        response.raise_for_status()
+    except requests.RequestException:
+        return None
+    return parse_promo_end(response.text)
+
+
+def parse_promo_end(page: str, now: datetime | None = None) -> datetime | None:
+    """End from the countdown script, or from "Free to keep when you get it before 11 Dec @ 10:00am."
+    (Steam writes that time in Pacific time for visitors without an account)."""
+    now = now or datetime.now(timezone.utc)
+    match = COUNTDOWN_RE.search(page)
+    if match:
+        end = datetime.fromtimestamp(int(match.group(1)), timezone.utc)
+        return end if end > now else None
+    match = KEEP_BEFORE_RE.search(page)
+    if not match:
+        return None
+    day, mon, hour, minute, ampm = match.groups()
+    try:
+        month = datetime.strptime(mon[:3].title(), "%b").month
+        hour24 = int(hour) % 12 + (12 if ampm.lower() == "pm" else 0)
+        pacific = ZoneInfo("America/Los_Angeles")
+        end = datetime(now.year, month, int(day), hour24, int(minute), tzinfo=pacific)
+        if end < now - timedelta(days=180):
+            end = end.replace(year=now.year + 1)
+    except ValueError:
+        return None
+    end = end.astimezone(timezone.utc)
+    return end if end > now else None
+
+
+def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer]:
+    """Paid games that are 100% off for a limited time (e.g. Call of Juarez: Gunslinger, 2026-12).
+
+    Steam's search with specials=1 and maxprice=free lists exactly these; appdetails must confirm a
+    real original price and discount_percent 100, so permanently free games never get in here.
+    """
+    try:
+        payload = common.get_json(STEAM_RESULTS_URL, params={
+            "category1": "998", "specials": "1", "maxprice": "free", "cc": "tr", "l": "english",
+            "start": 0, "count": 50, "infinite": 1})
+    except (requests.RequestException, ValueError) as exc:
+        problems.append(f"Steam indirim: {type(exc).__name__}")
+        return []
+    found: list[Offer] = []
+    ids = [a for a, _ in parse_search_rows(str((payload or {}).get("results_html") or ""))]
+    for index, app_id in enumerate(ids[:STEAM_PROMO_MAX]):
+        oid = f"steam:{app_id}:promo"
+        if oid in seen:
+            continue
+        if index:
+            time.sleep(STEAM_DETAILS_DELAY)
+        try:
+            data = steam_app_details(app_id)
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"Steam app {app_id}: {type(exc).__name__}")
+            continue
+        if not data or data.get("type") != "game":
+            continue
+        # During such a giveaway appdetails says is_free=true, discount_percent=100 and a non-zero
+        # "final" (Call of Juarez: Gunslinger, 2026-12-10: initial 999, final 99, "Ücretsiz").
+        price = data.get("price_overview") or {}
+        if price.get("discount_percent") != 100 or not price.get("initial"):
+            continue
+        genres = steam_genres(data)
+        title = str(data.get("name") or "").strip()
+        description = clean_store_description(data.get("short_description"))
+        if not title or not description or common.EXCLUDED_RE.search(title):
+            continue
+        requirements = clean_html((data.get("pc_requirements") or {}).get("minimum") or "")
+        found.append(Offer(oid, title, description, "Steam", f"https://store.steampowered.com/app/{app_id}/",
+                           steam_image(data), genres[:3], requirements, "Süreli ücretsiz kampanya", promo_end(app_id),
+                           "Steam Türkiye resmî mağaza kataloğu · %100 indirim",
+                           language_support=steam_language_support(data), is_timed=True,
+                           original_price=str(price.get("initial_formatted") or "").strip()[:20]))
+    return found
+
+
 def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
-    return source_steam(seen, problems, int(config.get("steam_recent_release_days", 10)))
+    promos = source_steam_promos(seen, problems)
+    return promos + source_steam(seen, problems, int(config.get("steam_recent_release_days", 10)))
 
 
 register(Source("steam", "Steam", STEAM_URL_HOSTS, STEAM_IMAGE_HOSTS, fetch, order=40))
