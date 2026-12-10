@@ -28,13 +28,9 @@ jobs:
     steps:
       - name: Epic tanı (geçici)
         run: |
-          curl -s "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=tr-TR&country=TR&allowCountries=TR" | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)
-          for e in d['data']['Catalog']['searchStore']['elements']:
-            p=(e.get('promotions') or {})
-            print(repr(e.get('title')), repr(e.get('description'))[:600]) if 'Skull' in str(e.get('title')) else None
-          "
+          for u in "https://store-content-ipv4.ak.epicgames.com/api/tr/content/products/skull-and-bones--deluxe-edition" "https://store-content.ak.epicgames.com/api/tr/content/products/skull-and-bones--deluxe-edition"; do
+            echo "== $u"; curl -s -m 20 -w "\nHTTP %{http_code}\n" "$u" | head -c 1500; echo
+          done
       - name: Kaynak kodunu al
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
