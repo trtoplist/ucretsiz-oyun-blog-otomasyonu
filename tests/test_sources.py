@@ -32,6 +32,21 @@ def epic_item(**over):
 
 
 class EpicTests(unittest.TestCase):
+    def test_free_game_listed_as_others_without_price_or_mapping(self):
+        # Skull and Bones Deluxe Edition on 2026-12-10: OTHERS, price 0/0, no mappings, only productSlug.
+        promo = epic_item()["promotions"]
+        promo["promotionalOffers"][0]["promotionalOffers"][0]["discountSetting"] = {
+            "discountType": "PERCENTAGE", "discountPercentage": 0}
+        item = epic_item(title="Skull and Bones Deluxe Edition", offerType="OTHERS", catalogNs={"mappings": []},
+                         offerMappings=[], productSlug="skull-and-bones--deluxe-edition", promotions=promo,
+                         price={"totalPrice": {"discountPrice": 0, "originalPrice": 0}})
+        mystery = dict(item, title="Mystery Game 2 - Holiday Sale 2026")
+        no_discount = epic_item(offerType="OTHERS", price={"totalPrice": {"discountPrice": 0, "originalPrice": 0}})
+        offers, _ = self.run_epic([item, mystery, no_discount])
+        self.assertEqual([o.title for o in offers], ["Skull and Bones Deluxe Edition"])
+        self.assertEqual(offers[0].url, "https://store.epicgames.com/tr/p/skull-and-bones--deluxe-edition")
+        self.assertEqual(offers[0].original_price, "")
+
     def run_epic(self, items, seen=None):
         payload = {"data": {"Catalog": {"searchStore": {"elements": items}}}}
         with mock.patch.object(common, "get_json", return_value=payload):
