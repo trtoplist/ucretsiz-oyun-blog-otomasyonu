@@ -1452,10 +1452,20 @@
       "title": "我在宗门寻长生",
       "created_at": "2026-12-10T09:01:26.110144+00:00",
       "url": "https://store.steampowered.com/app/5354100/"
+    },
+    "steam:4427540": {
+      "title": "P2W : The Party Show",
+      "created_at": "2026-12-10T17:01:40.844898+00:00",
+      "url": "https://store.steampowered.com/app/4427540/"
+    },
+    "steam:5553140": {
+      "title": "Sweetie's Motel",
+      "created_at": "2026-12-10T17:01:40.844898+00:00",
+      "url": "https://store.steampowered.com/app/5553140/"
     }
   },
   "translation_usage": {
-    "2026-12-10": 1858
+    "2026-12-10": 3225
   },
   "translation_failures": {}
 }
