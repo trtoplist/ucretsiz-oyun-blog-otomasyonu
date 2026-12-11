@@ -30,6 +30,21 @@ SEEN_PATH = ROOT / "data" / "seen.json"
 BLOGGER_SCOPE = "https://www.googleapis.com/auth/blogger"
 TRANSLATION_URL = "https://api.mymemory.translated.net/get"
 TRANSLATION_DAILY_LIMIT = 5000  # anonymous free allowance, tracked in data/seen.json
+# With a contact e-mail (secret MYMEMORY_EMAIL, never in the repo) MyMemory allows 50,000 characters a day.
+# Without it the quota is counted per IP, and GitHub's shared runners often find it used up already.
+TRANSLATION_DAILY_LIMIT_WITH_EMAIL = 50000
+
+
+def translation_daily_limit() -> int:
+    return TRANSLATION_DAILY_LIMIT_WITH_EMAIL if os.environ.get("MYMEMORY_EMAIL", "").strip() else TRANSLATION_DAILY_LIMIT
+
+
+def translation_params(text: str, langpair: str) -> dict[str, str]:
+    params = {"q": text, "langpair": langpair, "mt": "1"}
+    email = os.environ.get("MYMEMORY_EMAIL", "").strip()
+    if email:
+        params["de"] = email
+    return params
 DEFAULT_SOURCES = ["epic", "steam"]
 # After this many verified-bad translations an offer is skipped for good so it cannot block the queue.
 MAX_TRANSLATION_FAILURES = 3
@@ -108,15 +123,18 @@ def translate_description(text: str, used_today: int) -> tuple[str | None, int, 
     if looks_turkish(original):
         return original, 0, "Mağazanın Türkçe açıklaması"
     charge = len(original)
-    if used_today + charge > TRANSLATION_DAILY_LIMIT:
+    if used_today + charge > translation_daily_limit():
         return None, 0, "Ücretsiz çeviri günlük sınırına ulaşıldı"
     try:
         response = requests.get(
             TRANSLATION_URL,
-            params={"q": original, "langpair": "autodetect|tr", "mt": "1"},
+            params=translation_params(original, "autodetect|tr"),
             timeout=30,
             headers={"User-Agent": USER_AGENT},
         )
+        if response.status_code == 429:
+            # MyMemory's daily quota is used up (shared runner IP or our own use); retried on a later run.
+            return None, 0, "Ücretsiz çeviri günlük sınırına ulaşıldı"
         response.raise_for_status()
         payload = response.json()
         translated = html.unescape(str((payload.get("responseData") or {}).get("translatedText") or "")).strip()
@@ -146,12 +164,12 @@ def english_description(text: str, used_today: int) -> tuple[str, int]:
     if not looks_turkish(original):
         return original, 0
     charge = len(original)
-    if used_today + charge > TRANSLATION_DAILY_LIMIT:
+    if used_today + charge > translation_daily_limit():
         return "", 0
     try:
         response = requests.get(
             TRANSLATION_URL,
-            params={"q": original, "langpair": "tr|en", "mt": "1"},
+            params=translation_params(original, "tr|en"),
             timeout=30,
             headers={"User-Agent": USER_AGENT},
         )

@@ -181,3 +181,21 @@ class MainTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TranslationQuotaTests(unittest.TestCase):
+    def test_email_raises_limit_and_is_sent(self):
+        with mock.patch.dict("os.environ", {"MYMEMORY_EMAIL": "test@example.invalid"}):
+            self.assertEqual(pipeline.translation_daily_limit(), 50000)
+            self.assertEqual(pipeline.translation_params("x", "en|tr")["de"], "test@example.invalid")
+        with mock.patch.dict("os.environ", {"MYMEMORY_EMAIL": ""}):
+            self.assertEqual(pipeline.translation_daily_limit(), 5000)
+            self.assertNotIn("de", pipeline.translation_params("x", "en|tr"))
+
+    def test_quota_answer_is_transient(self):
+        reply = mock.Mock(status_code=429)
+        with mock.patch.object(pipeline.requests, "get", return_value=reply):
+            text, charge, status = pipeline.translate_description("A cozy puzzle game about sorting things.", 0)
+        self.assertIsNone(text)
+        self.assertEqual(charge, 0)
+        self.assertIn(status, pipeline.TRANSIENT_TRANSLATION_STATUSES)
