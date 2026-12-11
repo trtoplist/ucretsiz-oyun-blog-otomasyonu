@@ -7,7 +7,7 @@
     "steam"
   ],
   "steam_recent_release_days": 30,
-  "steam_min_reviews": 50,
+  "steam_min_reviews": 25,
   "steam_max_drafts_per_run": 5,
   "campaign_safety_hours": 2,
   "draft_only": true,

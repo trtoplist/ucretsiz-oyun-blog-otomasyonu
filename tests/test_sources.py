@@ -502,8 +502,14 @@ class SteamFilterTests(unittest.TestCase):
     def test_junk_titles_and_genres_skipped(self):
         for extra in ({"name": "Bus Terminal Simulator: Prologue"}, {"name": "DeskHugs: Desktop Friends"},
                       {"name": "Pixel Pause: Color by Number"}, {"name": "Mini Legends Idle"},
+                      {"name": "Task Bar Quest"}, {"name": "IdleBound"},
                       {"genres": [{"description": "Free to Play"}, {"description": "Utilities"}]}):
             self.assertEqual(self.run_steam(extra), [], extra)
+
+    def test_idle_only_as_word_or_prefix(self):
+        # "Idlewild" or "idleness" are not idle games; "IdleBound" is.
+        for title in ("Idlewild", "Deluge: Raintime", "Okey Online"):
+            self.assertIsNone(steam.STEAM_JUNK_RE.search(title), title)
 
     def test_unreviewed_games_checked_seen_skipped(self):
         today = datetime.now(timezone.utc).strftime("%d %b, %Y")
