@@ -48,7 +48,7 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-        run: python -m src.pipeline
+        run: python -m tools.diag_sources
       - name: Tekrarları önleme kaydını sakla
         # always(): drafts created before a later failure must still be recorded to avoid duplicates.
         if: ${{ always() && env.DRY_RUN != '1' }}
