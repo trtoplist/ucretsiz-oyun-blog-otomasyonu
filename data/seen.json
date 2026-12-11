@@ -1684,10 +1684,20 @@
       "created_at": "2026-12-10T18:22:28.564641+00:00",
       "url": "https://store.steampowered.com/app/5446260/",
       "skipped": "backlog: 30-day window, 50+ reviews (Recep 2026-12-10)"
+    },
+    "steam:2415210": {
+      "title": "Okey Online",
+      "created_at": "2026-12-11T09:31:08.342652+00:00",
+      "url": "https://store.steampowered.com/app/2415210/"
+    },
+    "steam:5094790": {
+      "title": "QUTAS67 - Qubic Ultimate Tap Adventure Simulator 2067",
+      "created_at": "2026-12-11T09:31:08.342652+00:00",
+      "url": "https://store.steampowered.com/app/5094790/"
     }
   },
   "translation_usage": {
-    "2026-12-11": 0
+    "2026-12-11": 3233
   },
   "translation_failures": {
     "steam:5527850": 2
