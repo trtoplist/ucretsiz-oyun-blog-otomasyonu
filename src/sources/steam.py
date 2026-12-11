@@ -98,8 +98,8 @@ def steam_image(data: dict[str, Any]) -> str:
 # apps. They are left out by title and genre, and a new game needs some community traction
 # (config steam_min_reviews, Steam user reviews) before it is drafted.
 STEAM_JUNK_RE = re.compile(
-    r"\b(prologue|first steps|first bite|playtest|desktop (?:pet|buddy|friends?)|taskbar|wallpaper|"
-    r"colou?r(?:ing)? by number|coloring|idle)\b|duvar kâğıdı",
+    r"\b(prologue|first steps|first bite|playtest|desktop (?:pet|buddy|friends?)|task ?bar|wallpaper|"
+    r"colou?r(?:ing)? by number|coloring|idle)\b|\bidle(?-i:(?=[A-Z]))|duvar kâğıdı",
     re.IGNORECASE,
 )
 # Recep (2026-12-10): no games whose name is in Chinese, Japanese or Korean script.
