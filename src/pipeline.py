@@ -27,6 +27,11 @@ from .sources.steam import STEAM_IMAGE_HOSTS, SteamResultParser, source_steam  #
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SEEN_PATH = ROOT / "data" / "seen.json"
+# The bot's own post body per Blogger post id. Blogger's editor sometimes publishes a draft with an
+# empty body or without the hidden fgd-meta block (2026-12-11: QUTAS67, Charmosaic); the sharing job
+# puts this copy back before it shares the post.
+ORIGINALS_PATH = ROOT / "data" / "originals.json"
+ORIGINALS_KEEP_DAYS = 45
 BLOGGER_SCOPE = "https://www.googleapis.com/auth/blogger"
 TRANSLATION_URL = "https://api.mymemory.translated.net/get"
 TRANSLATION_DAILY_LIMIT = 5000  # anonymous free allowance, tracked in data/seen.json
@@ -335,12 +340,33 @@ def blogger_service() -> Any:
     return build("blogger", "v3", credentials=creds, cache_discovery=False)
 
 
-def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str]) -> str:
+def remember_original(post_id: str, title: str, content: str, now: datetime) -> None:
+    """Store the body the bot wrote, so a post damaged in Blogger can be restored (oldest pruned)."""
+    if not post_id:
+        return
+    try:
+        originals = json.loads(ORIGINALS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        originals = {}
+    if not isinstance(originals, dict):
+        originals = {}
+    cutoff = (now - timedelta(days=ORIGINALS_KEEP_DAYS)).isoformat()
+    originals = {k: v for k, v in originals.items() if isinstance(v, dict) and str(v.get("created_at", "")) >= cutoff}
+    originals[post_id] = {"title": title, "created_at": now.isoformat(), "content": content}
+    ORIGINALS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ORIGINALS_PATH.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(originals, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, ORIGINALS_PATH)
+
+
+def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str],
+                 now: datetime | None = None) -> str:
     title = f"{offer.title} Free on {offer.store} | Ücretsiz {offer.store} Fırsatı"
     payload = {
         "kind": "blogger#post", "title": title, "content": content, "labels": labels,
     }
     result = service.posts().insert(blogId=blog_id, body=payload, isDraft=True).execute(num_retries=5)
+    remember_original(str(result.get("id") or ""), offer.title, content, now or datetime.now(timezone.utc))
     return str(result.get("url") or result.get("id") or "Taslak oluşturuldu")
 
 

@@ -60,6 +60,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/seen.json
+          [ -f data/originals.json ] && git add data/originals.json
           if git diff --cached --quiet; then
             echo "Yeni teklif kaydı yok."
             exit 0
