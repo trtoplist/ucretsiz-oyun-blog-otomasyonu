@@ -1719,10 +1719,35 @@
       "title": "Pekka Kana 2",
       "created_at": "2026-12-11T09:54:30.681143+00:00",
       "url": "https://store.steampowered.com/app/4268170/"
+    },
+    "steam:5639130": {
+      "title": "Dungekon Online",
+      "created_at": "2026-12-11T17:01:50.456932+00:00",
+      "url": "https://store.steampowered.com/app/5639130/"
+    },
+    "steam:4242850": {
+      "title": "Deluge: Raintime",
+      "created_at": "2026-12-11T17:01:50.456932+00:00",
+      "url": "https://store.steampowered.com/app/4242850/"
+    },
+    "steam:5102260": {
+      "title": "Mini Crime City",
+      "created_at": "2026-12-11T17:01:50.456932+00:00",
+      "url": "https://store.steampowered.com/app/5102260/"
+    },
+    "steam:5533130": {
+      "title": "Apocalypse LootRunner",
+      "created_at": "2026-12-11T17:01:50.456932+00:00",
+      "url": "https://store.steampowered.com/app/5533130/"
+    },
+    "steam:5300950": {
+      "title": "Helbreath Mystic Tavern Classic",
+      "created_at": "2026-12-11T17:01:50.456932+00:00",
+      "url": "https://store.steampowered.com/app/5300950/"
     }
   },
   "translation_usage": {
-    "2026-12-11": 4427
+    "2026-12-11": 5644
   },
   "translation_failures": {
     "steam:5527850": 2
