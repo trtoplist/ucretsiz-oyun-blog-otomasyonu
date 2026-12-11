@@ -1,10 +1,10 @@
-import requests
-from src.common import USER_AGENT
-for q in ["A cozy puzzle game about sorting things together with friends.", "Hello world, this is a test sentence."]:
-    try:
-        r = requests.get("https://api.mymemory.translated.net/get", params={"q": q, "langpair": "autodetect|tr", "mt": "1"}, timeout=30, headers={"User-Agent": USER_AGENT})
-        print(r.status_code, r.headers.get("content-type"), r.text[:400])
-    except Exception as e:
-        print("EXC", type(e).__name__, e)
-    r = requests.get("https://api.mymemory.translated.net/get", params={"q": q, "langpair": "en|tr"}, timeout=30)
-    print("en|tr:", r.status_code, r.text[:300])
+import os, requests
+email = os.environ.get("MYMEMORY_EMAIL", "").strip()
+print("MYMEMORY_EMAIL secret var mı:", bool(email))
+params = {"q": "A cozy puzzle game about sorting things together with friends.", "langpair": "en|tr", "mt": "1"}
+for label, extra in (("e-postasız", {}), ("e-postalı", {"de": email} if email else None)):
+    if extra is None:
+        continue
+    r = requests.get("https://api.mymemory.translated.net/get", params={**params, **extra}, timeout=30)
+    data = r.json()
+    print(label, r.status_code, data.get("responseStatus"), str((data.get("responseData") or {}).get("translatedText"))[:120])
