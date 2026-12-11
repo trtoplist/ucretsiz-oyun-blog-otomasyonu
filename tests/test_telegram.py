@@ -275,3 +275,54 @@ class StoreBadgeTests(unittest.TestCase):
         kwargs = post.call_args.kwargs
         self.assertEqual(kwargs["data"]["reply_markup"], '{"a": 1}')
         self.assertIn("photo", kwargs["files"])
+
+
+class DamagedPostRestoreTests(unittest.TestCase):
+    """Blogger's editor published QUTAS67 with an empty body and Charmosaic without fgd-meta (2026-12-11)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "originals.json"
+        self.patch = mock.patch.object(telegram_share, "ORIGINALS_PATH", self.path)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        self.tmp.cleanup()
+
+    def test_pipeline_keeps_original_and_empty_or_stripped_post_is_restored(self):
+        good = post_from(offer(description_en="An English line about the game."), pid="p1")
+        with mock.patch.object(pipeline, "ORIGINALS_PATH", self.path):
+            pipeline.remember_original("p1", "Die Young", good["content"], datetime.now(timezone.utc))
+            pipeline.remember_original("p2", "Other", good["content"], datetime.now(timezone.utc))
+        empty = dict(good, content="")
+        stripped = dict(good, id="p2", content=good["content"].split('<div class="fgd-meta"')[0])
+        self.assertTrue(telegram_share.is_damaged(empty["content"]))
+        self.assertTrue(telegram_share.is_damaged(stripped["content"]))
+        self.assertFalse(telegram_share.is_damaged(good["content"]))
+        service = mock.Mock()
+        broken = telegram_share.restore_damaged_posts(service, "blog", [empty, stripped], set())
+        self.assertEqual(broken, 0)
+        self.assertEqual(service.posts().patch.call_count, 2)
+        self.assertEqual(empty["content"], good["content"])
+        self.assertEqual(telegram_share.parse_post(stripped)["desc_en"], "An English line about the game.")
+
+    def test_empty_post_without_original_is_held_back(self):
+        service = mock.Mock()
+        post = {"id": "x", "title": "Empty", "content": ""}
+        self.assertEqual(telegram_share.restore_damaged_posts(service, "blog", [post], set()), 1)
+        self.assertTrue(post["_empty"])
+        service.posts().patch.assert_not_called()
+
+    def test_already_shared_posts_are_left_alone(self):
+        service = mock.Mock()
+        post = {"id": "x", "title": "Old", "content": ""}
+        self.assertEqual(telegram_share.restore_damaged_posts(service, "blog", [post], {"x"}), 0)
+        service.posts().patch.assert_not_called()
+
+    def test_old_originals_are_pruned(self):
+        with mock.patch.object(pipeline, "ORIGINALS_PATH", self.path):
+            now = datetime.now(timezone.utc)
+            pipeline.remember_original("old", "Old", "<p>x</p>", now - timedelta(days=60))
+            pipeline.remember_original("new", "New", "<p>y</p>", now)
+        self.assertEqual(set(json.loads(self.path.read_text(encoding="utf-8"))), {"new"})

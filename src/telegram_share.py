@@ -30,6 +30,7 @@ from .store_badge import cover_with_badge
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
 SENT_PATH = ROOT / "data" / "telegram_sent.json"
+ORIGINALS_PATH = ROOT / "data" / "originals.json"
 API = "https://api.telegram.org/bot{token}/{method}"
 CAPTION_LIMIT = 1024  # Telegram limit for photo captions
 MAX_PER_RUN = 5
@@ -278,6 +279,48 @@ def live_posts(service: Any, blog_id: str) -> list[dict[str, Any]]:
     return [item for item in (items or []) if isinstance(item, dict) and item.get("id")]
 
 
+def is_damaged(content: str) -> bool:
+    """Empty body, or the hidden fgd-meta block gone (Blogger's editor drops it at times)."""
+    parser = PostParser()
+    parser.feed(content or "")
+    return not (content or "").strip() or not parser.meta
+
+
+def restore_damaged_posts(service: Any, blog_id: str, posts: list[dict[str, Any]], skip: set[str],
+                          dry_run: bool = False) -> int:
+    """Put the bot's own body back into new posts that Blogger published empty or without fgd-meta.
+
+    Runs before any sharing (Telegram is the first step of the job), so the Facebook steps, which
+    read the posts again, also see the repaired body. Returns the number of posts that could not be
+    repaired: those are left out of sharing until someone fixes them in Blogger.
+    """
+    try:
+        originals = json.loads(ORIGINALS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        originals = {}
+    broken = 0
+    for post in posts:
+        post_id = str(post.get("id") or "")
+        if post_id in skip or not is_damaged(str(post.get("content") or "")):
+            continue
+        original = originals.get(post_id) if isinstance(originals, dict) else None
+        content = str((original or {}).get("content") or "")
+        if not content:
+            if not str(post.get("content") or "").strip():
+                post["_empty"] = True
+                broken += 1
+                print(f"Uyarı: yazının gövdesi boş ve özgün kopyası yok; paylaşılmadı: {post.get('title')}",
+                      file=sys.stderr)
+            continue
+        if dry_run:
+            print(f"KURU ÇALIŞTIRMA: yazı onarılırdı: {post.get('title')}")
+        else:
+            service.posts().patch(blogId=blog_id, postId=post_id, body={"content": content}).execute(num_retries=3)
+            print(f"Blogger'da bozulan yazı onarıldı: {post.get('title')}")
+        post["content"] = content
+    return broken
+
+
 def save_state(state: dict[str, Any]) -> None:
     SENT_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = SENT_PATH.with_suffix(".json.tmp")
@@ -333,9 +376,9 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
 
     state = json.loads(SENT_PATH.read_text(encoding="utf-8"))
     sent: dict[str, Any] = state.setdefault("sent", {})
-    pending = [p for p in posts if str(p["id"]) not in sent]
+    failures = restore_damaged_posts(service, blog_id, posts, set(sent), dry_run)
+    pending = [p for p in posts if str(p["id"]) not in sent and not p.get("_empty")]
     pending.sort(key=lambda p: str(p.get("published") or ""))  # oldest first, so the channel reads in order
-    failures = 0
     for post in pending[:MAX_PER_RUN]:
         info = parse_post(post)
         if not re.match(r"https?://", info["url"]):

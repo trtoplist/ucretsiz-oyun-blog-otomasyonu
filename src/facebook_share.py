@@ -589,6 +589,9 @@ def run(args: list[str], service: Any = None) -> int:
     sent: dict[str, Any] = state.setdefault("sent", {})
     pending = sorted((p for p in posts if str(p["id"]) not in sent), key=lambda p: str(p.get("published") or ""))
     failures = 0 if dry_run else retry_comments(token, page_id, sent, state)
+    # An empty body (Blogger's editor, 2026-12-11) is repaired by the Telegram step when the bot has the
+    # original; one that is still empty here is not shared until it is fixed.
+    pending = [p for p in pending if str(p.get("content") or "").strip()]
     for post in pending[:MAX_PER_RUN]:
         info = parse_post(post)
         if not re.match(r"https?://", info["url"]):
