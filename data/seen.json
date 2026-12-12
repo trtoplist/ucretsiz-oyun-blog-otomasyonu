@@ -1774,10 +1774,15 @@
       "title": "Real VR Fishing",
       "created_at": "2026-12-12T15:08:52.603782+00:00",
       "url": "https://store.steampowered.com/app/1266470/"
+    },
+    "steam:5577110": {
+      "title": "Bowlo",
+      "created_at": "2026-12-12T17:01:58.898989+00:00",
+      "url": "https://store.steampowered.com/app/5577110/"
     }
   },
   "translation_usage": {
-    "2026-12-12": 1408
+    "2026-12-12": 1660
   },
   "translation_failures": {
     "steam:5527850": 2
