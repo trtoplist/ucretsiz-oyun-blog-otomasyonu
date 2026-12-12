@@ -123,7 +123,7 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sent_path = Path(tmp) / "s.json"
             with mock.patch.object(free_weekend, "SENT_PATH", sent_path), \
-                    mock.patch.dict(free_weekend.os.environ, {"TELEGRAM_BOT_TOKEN": "t", "FACEBOOK_EN_PAGE_TOKEN": ""}), \
+                    mock.patch.dict(free_weekend.os.environ, {"TELEGRAM_BOT_TOKEN": "t", "FACEBOOK_EN_PAGE_TOKEN": "", "DRY_RUN": "0"}), \
                     mock.patch.object(free_weekend, "find_free_weekends", return_value=[game]), \
                     mock.patch.object(free_weekend, "cover_image", return_value=None), \
                     mock.patch.object(free_weekend, "send_telegram", side_effect=[(False, "x"), (True, "7")]) as tg:
