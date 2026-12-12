@@ -350,6 +350,12 @@ def send_facebook(token: str, page_id: str, game: dict[str, Any], photo: bytes |
     return True, record, error_text(comment)
 
 
+def shared_directly() -> set[str]:
+    """Keys ("<appid>:<end>") of free weekends this module already sent to a channel itself."""
+    return {key for key, record in load_state()["sent"].items()
+            if isinstance(record, dict) and any(c in record for c in ("telegram", "facebook_en"))}
+
+
 def load_state() -> dict[str, Any]:
     try:
         state = json.loads(SENT_PATH.read_text(encoding="utf-8"))
@@ -381,8 +387,11 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     dry_run = "--dry-run" in args or os.environ.get("DRY_RUN") == "1"
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    if not config.get("steam_free_weekend_enabled"):
-        print("Steam ücretsiz hafta sonu paylaşımı kapalı (config.json: steam_free_weekend_enabled).")
+    if not config.get("steam_free_weekend_direct"):
+        # Since 2026-12-12 (Recep) free weekends become blog drafts (src/sources/steam.py) and are
+        # shared like every other post once published; this direct sharing stays off.
+        print("Ücretsiz hafta sonları blog taslağı olarak geliyor; doğrudan paylaşım kapalı "
+              "(config.json: steam_free_weekend_direct).")
         return 0
     min_reviews = int(config.get("steam_free_weekend_min_reviews", 100))
     chat_id = str(config.get("telegram_chat_id") or "").strip() if config.get("telegram_enabled") else ""

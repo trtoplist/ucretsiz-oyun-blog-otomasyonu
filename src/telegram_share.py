@@ -91,6 +91,11 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
         "desc_en": meta.get("desc-en", ""),
         "desc_tr": turkish_description(str(post.get("content") or "")),
         "steam_app": steam_app_id(str(post.get("content") or "")),
+        # Steam Free Weekend posts (play free for a few days, not keep): see src/pipeline.py meta_block
+        "kind": meta.get("kind", ""),
+        "start": meta.get("start", ""),
+        "sale_price": meta.get("sale-price", ""),
+        "discount": meta.get("discount", ""),
     }
 
 
@@ -136,7 +141,38 @@ def availability(info: dict[str, str]) -> str:
     return "Limited Time"
 
 
+def start_time(info: dict[str, str]) -> datetime | None:
+    return end_time({"end": info.get("start", "")})
+
+
+def build_free_weekend_caption(info: dict[str, str]) -> str:
+    esc = html.escape
+    end = end_time(info)
+    until = end.astimezone(timezone.utc).strftime("%a, %b %d, %H:%M UTC") if end else "the end of the free weekend"
+    lines = [
+        f"🎮 <b>{esc(info.get('store') or 'STEAM').upper()} FREE WEEKEND</b> (play free, not keep)", "",
+        f"🕹️ <b>{esc(info['title'])}</b>",
+        f"⏳ <b>Free to play until:</b> {esc(until)}",
+        "⚠️ <b>Temporary:</b> this is NOT a giveaway. You can play the full game for free until then, "
+        "but it will NOT stay in your library afterwards.",
+    ]
+    if info.get("sale_price") and info.get("discount") and info.get("price"):
+        lines.append(f"💰 <b>Want to keep it?</b> On sale: <s>{esc(info['price'])}</s> ➔ "
+                     f"<b>{esc(info['sale_price'])}</b> (-{esc(info['discount'])}%)")
+    lines += ["", "▶️ Open the store page, click <b>Play Game</b> and install it."]
+    caption = "\n".join(lines)
+    desc = re.sub(r"\s+", " ", info.get("desc_en", "")).strip()
+    room = CAPTION_LIMIT - len(caption) - 40
+    if desc and room > 80:
+        if len(desc) > room:
+            desc = desc[:room].rsplit(" ", 1)[0].rstrip(".,;: ") + "…"
+        caption += f"\n\n📝 <i>{esc(desc)}</i>"
+    return caption
+
+
 def build_caption(info: dict[str, str]) -> str:
+    if info.get("kind") == "free_weekend":
+        return build_free_weekend_caption(info)
     esc = html.escape
     store = info.get("store", "")
     heading = f"{info['title']} ({store})" if store else info["title"]
@@ -158,8 +194,9 @@ def build_caption(info: dict[str, str]) -> str:
     return caption
 
 
-def keyboard(url: str) -> dict[str, Any]:
-    return {"inline_keyboard": [[{"text": "🎁 Claim Free Game", "url": url}]]}
+def keyboard(url: str, free_weekend: bool = False) -> dict[str, Any]:
+    text = "🎮 How to Play Free" if free_weekend else "🎁 Claim Free Game"
+    return {"inline_keyboard": [[{"text": text, "url": url}]]}
 
 
 def telegram_call(token: str, method: str, payload: dict[str, Any],
@@ -184,7 +221,8 @@ def telegram_call(token: str, method: str, payload: dict[str, Any],
 def send_post(token: str, chat_id: str, info: dict[str, str]) -> tuple[bool, str]:
     caption = build_caption(info)
     if info.get("image"):
-        common = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML", "reply_markup": keyboard(info["url"])}
+        common = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML",
+                  "reply_markup": keyboard(info["url"], info.get("kind") == "free_weekend")}
         badged = cover_with_badge(info["image"], info.get("store", ""))
         result = {"ok": False}
         if badged:
@@ -198,7 +236,7 @@ def send_post(token: str, chat_id: str, info: dict[str, str]) -> tuple[bool, str
         print(f"Fotoğraf gönderilemedi, metin olarak deneniyor: {result.get('description')}")
     result = telegram_call(token, "sendMessage", {
         "chat_id": chat_id, "text": caption, "parse_mode": "HTML",
-        "reply_markup": keyboard(info["url"]),
+        "reply_markup": keyboard(info["url"], info.get("kind") == "free_weekend"),
     })
     if result.get("ok"):
         return True, str((result.get("result") or {}).get("message_id", ""))
@@ -248,8 +286,8 @@ def send_reminders(token: str, chat_id: str, posts: list[dict[str, Any]], sent: 
             continue
         info = parse_post(post)
         end = end_time(info)
-        if end is None or not (now < end <= now + REMINDER_WINDOW):
-            continue
+        if end is None or not (now < end <= now + REMINDER_WINDOW) or info.get("kind") == "free_weekend":
+            continue  # no "keep it forever" reminder for a free weekend
         url = str(record.get("url") or "") or "https://" + info["url"].split("://", 1)[-1]
         text = build_reminder(info, now)
         if dry_run:

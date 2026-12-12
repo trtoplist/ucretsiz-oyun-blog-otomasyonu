@@ -207,11 +207,48 @@ def meta_block(offer: Offer) -> str:
         "data-image": offer.thumbnail,
         "data-desc-en": offer.description_en[:600],
     }
+    if offer.free_weekend:
+        attrs.update({
+            "data-kind": "free_weekend",
+            "data-start": offer.starts_at.astimezone(timezone.utc).isoformat() if offer.starts_at else "",
+            "data-sale-price": offer.sale_price,
+            "data-discount": str(offer.discount or ""),
+        })
     rendered = " ".join(f'{key}="{html.escape(value, quote=True)}"' for key, value in attrs.items())
     return f'<div class="fgd-meta" hidden style="display:none" {rendered}></div>'
 
 
+def build_english_free_weekend(offer: Offer) -> list[str]:
+    url, store, title = (html.escape(offer.url, quote=True), html.escape(offer.store), html.escape(offer.title))
+    until = offer.end_at.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC") if offer.end_at else ""
+    parts = [
+        '<div id="en" lang="en">',
+        f"<p><strong>Free weekend:</strong> {title} is free to <strong>play</strong> on {store} until {until}.</p>",
+        "<p><strong>⚠️ Temporary, not a giveaway:</strong> you can play the full game for free until then, "
+        "but it does <strong>not</strong> stay in your library afterwards.</p>",
+    ]
+    facts = [f"<strong>Store:</strong> {store}", "<strong>Platform:</strong> PC"]
+    if offer.sale_price and offer.discount:
+        facts.append(f"<strong>Want to keep it?</strong> On sale: <s>{html.escape(offer.original_price)}</s> → "
+                     f"{html.escape(offer.sale_price)} (-{offer.discount}%)")
+    elif offer.original_price:
+        facts.append(f"<strong>Price to keep it:</strong> {html.escape(offer.original_price)}")
+    parts.append(f"<p>{' · '.join(facts)}</p>")
+    if offer.description_en:
+        parts.extend(["<h2>About the game</h2>", f"<p>{html.escape(offer.description_en)}</p>"])
+    parts.extend([
+        "<h2>How to play for free</h2>",
+        f'<ol><li><a href="{url}" rel="nofollow noopener" target="_blank">Open the official {store} page for {title}</a> and sign in.</li>'
+        "<li>Click <strong>Play Game</strong> and install it.</li>"
+        f"<li>Play until {until}. After that the game is locked again; your progress usually carries over if you buy it.</li></ol>",
+        "</div>",
+    ])
+    return parts
+
+
 def build_english(offer: Offer) -> list[str]:
+    if offer.free_weekend:
+        return build_english_free_weekend(offer)
     url, store, title = (html.escape(offer.url, quote=True), html.escape(offer.store), html.escape(offer.title))
     kind = "a limited-time giveaway" if offer.timed else "free to play"
     parts = [
@@ -246,6 +283,37 @@ def build_english(offer: Offer) -> list[str]:
     return parts
 
 
+def build_turkish_free_weekend(offer: Offer, end_text: str, facts: list[str]) -> list[str]:
+    title, store = html.escape(offer.title), html.escape(offer.store)
+    link = f'<a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">'
+    parts = [
+        '<div id="tr" lang="tr">',
+        f"<p><strong>Ücretsiz hafta sonu:</strong> {title}, {store} mağazasında {html.escape(end_text)} "
+        "tarihine kadar ücretsiz <strong>oynanabiliyor</strong>.</p>",
+        "<p><strong>⚠️ Geçici, hediye değil:</strong> bu süre boyunca oyunun tamamını ücretsiz oynayabilirsiniz, "
+        "ama süre bitince oyun kütüphanenizde <strong>kalmaz</strong>.</p>",
+        f"<p>{' · '.join(facts)}</p>",
+        "<h2>Oyun hakkında</h2>",
+        f"<p>{html.escape(offer.description)}</p>",
+    ]
+    if offer.sale_price and offer.discount:
+        parts.append(f"<p><strong>Kalıcı almak isterseniz:</strong> şu an indirimde, <s>{html.escape(offer.original_price)}</s> → "
+                     f"{html.escape(offer.sale_price)} (%{offer.discount} indirim).</p>")
+    elif offer.original_price:
+        parts.append(f"<p><strong>Kalıcı almak isterseniz fiyatı:</strong> {html.escape(offer.original_price)}</p>")
+    parts.extend([
+        "<h2>Ücretsiz oynama süresi</h2>",
+        f"<p>Ücretsiz oynama {html.escape(end_text)} tarihinde biter. Koşullar ülkeye ve hesaba göre değişebilir; "
+        "resmî mağaza sayfasında kontrol edin.</p>",
+        "<h2>Nasıl oynanır?</h2>",
+        f"<ol><li>{link}{title} için resmî {store} mağaza sayfasını açın</a> ve oturum açın.</li>"
+        "<li><strong>Oyunu Oyna</strong> (Play Game) düğmesine tıklayıp oyunu kurun.</li>"
+        f"<li>{html.escape(end_text)} tarihine kadar oynayın. Sonra oyun yeniden kilitlenir; satın alırsanız "
+        "ilerlemeniz genelde korunur.</li></ol>",
+    ])
+    return parts
+
+
 def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str]:
     tz = ZoneInfo(timezone_name)
     if offer.end_at:
@@ -258,7 +326,10 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
     labels = [offer.store]
     if genre:
         labels.append(genre)
-    labels.extend(["Ücretsiz Oyun", "Süreli Kampanya" if offer.timed else "Süresiz Ücretsiz"])
+    if offer.free_weekend:
+        labels.extend(["Ücretsiz Hafta Sonu", "Geçici Ücretsiz"])
+    else:
+        labels.extend(["Ücretsiz Oyun", "Süreli Kampanya" if offer.timed else "Süresiz Ücretsiz"])
     offer_type = offer.offer_type[:1].lower() + offer.offer_type[1:]
     access_summary = f"{offer.title}, {offer.store} mağazasında {offer_type} olarak listeleniyor."
     if offer.end_at:
@@ -273,36 +344,39 @@ def build_content(offer: Offer, timezone_name: str) -> tuple[str, list[str], str
     if offer.thumbnail:
         parts.append(f'<p><img src="{html.escape(offer.thumbnail, quote=True)}" alt="{html.escape(offer.title, quote=True)}" loading="lazy"></p>')
     parts.extend(build_english(offer))
-    parts.extend([
-        "<hr>",
-        '<div id="tr" lang="tr">',
-        f"<p><strong>Ücretsiz oyun fırsatı:</strong> {html.escape(access_summary)}</p>",
-        f"<p>{' · '.join(facts)}</p>",
-        "<h2>Oyun hakkında</h2>",
-        f"<p>{html.escape(offer.description)}</p>",
-    ])
-    if offer.original_price:
-        parts.append(f"<p><strong>Normal fiyat:</strong> <s>{html.escape(offer.original_price)}</s> → ÜCRETSİZ</p>")
-    product_link = f'<a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">'
-    if offer.claim_url:
-        # Homepage giveaway: the product page keeps the normal price, so never tell readers to look for "free" there.
-        claim_link = f'<a href="{html.escape(offer.claim_url, quote=True)}" rel="nofollow noopener" target="_blank">'
-        verify = "Kampanya koşulları ülkeye ve hesaba göre değişebilir; hediye bandını resmî ana sayfada kontrol edin."
-        steps = (f"<ol><li>{claim_link}Resmî {html.escape(offer.store)} ana sayfasını açın</a> ve hesabınızla oturum açın.</li>"
-                 f"<li>Ana sayfadaki {html.escape(offer.title)} hediye bandını bulun ve oyunu ücretsiz almak için banttaki düğmeye tıklayın.</li>"
-                 f"<li>Oyun kütüphanenize eklenir. Ürün sayfası normal fiyatı göstermeye devam edebilir; oyunu oradan satın almayın. "
-                 f"Oyun hakkında ayrıntılar için {product_link}ürün sayfasına</a> bakabilirsiniz.</li></ol>")
+    if offer.free_weekend:
+        parts.extend(["<hr>"] + build_turkish_free_weekend(offer, end_text, facts))
     else:
-        verify = "Kampanya koşulları ülkeye ve hesaba göre değişebilir; ücretsiz fiyatı resmî mağaza sayfasında doğrulayın."
-        steps = (f"<ol><li>{product_link}{html.escape(offer.title)} için resmî {html.escape(offer.store)} mağaza sayfasını açın</a>.</li>"
-                 "<li>Oturum açtıktan sonra fiyatın ücretsiz olduğunu ve varsa kampanya bitiş saatini kontrol edin.</li>"
-                 "<li>Mağaza ekranındaki koşulları inceleyip oyunu hesabınıza ekleyin.</li></ol>")
-    parts.extend([
-        "<h2>Ücretsiz erişim ve son tarih</h2>",
-        f"<p>{html.escape(end_text)} {verify}</p>",
-        "<h2>Nasıl alınır?</h2>",
-        steps,
-    ])
+        parts.extend([
+            "<hr>",
+            '<div id="tr" lang="tr">',
+            f"<p><strong>Ücretsiz oyun fırsatı:</strong> {html.escape(access_summary)}</p>",
+            f"<p>{' · '.join(facts)}</p>",
+            "<h2>Oyun hakkında</h2>",
+            f"<p>{html.escape(offer.description)}</p>",
+        ])
+        if offer.original_price:
+            parts.append(f"<p><strong>Normal fiyat:</strong> <s>{html.escape(offer.original_price)}</s> → ÜCRETSİZ</p>")
+        product_link = f'<a href="{html.escape(offer.url, quote=True)}" rel="nofollow noopener" target="_blank">'
+        if offer.claim_url:
+            # Homepage giveaway: the product page keeps the normal price, so never tell readers to look for "free" there.
+            claim_link = f'<a href="{html.escape(offer.claim_url, quote=True)}" rel="nofollow noopener" target="_blank">'
+            verify = "Kampanya koşulları ülkeye ve hesaba göre değişebilir; hediye bandını resmî ana sayfada kontrol edin."
+            steps = (f"<ol><li>{claim_link}Resmî {html.escape(offer.store)} ana sayfasını açın</a> ve hesabınızla oturum açın.</li>"
+                     f"<li>Ana sayfadaki {html.escape(offer.title)} hediye bandını bulun ve oyunu ücretsiz almak için banttaki düğmeye tıklayın.</li>"
+                     f"<li>Oyun kütüphanenize eklenir. Ürün sayfası normal fiyatı göstermeye devam edebilir; oyunu oradan satın almayın. "
+                     f"Oyun hakkında ayrıntılar için {product_link}ürün sayfasına</a> bakabilirsiniz.</li></ol>")
+        else:
+            verify = "Kampanya koşulları ülkeye ve hesaba göre değişebilir; ücretsiz fiyatı resmî mağaza sayfasında doğrulayın."
+            steps = (f"<ol><li>{product_link}{html.escape(offer.title)} için resmî {html.escape(offer.store)} mağaza sayfasını açın</a>.</li>"
+                     "<li>Oturum açtıktan sonra fiyatın ücretsiz olduğunu ve varsa kampanya bitiş saatini kontrol edin.</li>"
+                     "<li>Mağaza ekranındaki koşulları inceleyip oyunu hesabınıza ekleyin.</li></ol>")
+        parts.extend([
+            "<h2>Ücretsiz erişim ve son tarih</h2>",
+            f"<p>{html.escape(end_text)} {verify}</p>",
+            "<h2>Nasıl alınır?</h2>",
+            steps,
+        ])
     if offer.requirements:
         parts.extend(["<h2>Sistem gereksinimleri</h2>", f"<p>{html.escape(offer.requirements[:2500])}</p>"])
     source_label = "Kaynak" if offer.claim_url else "Kaynak ve güncel fiyat"
@@ -316,7 +390,10 @@ def search_description(offer: Offer, timezone_name: str = "Europe/Istanbul") -> 
     """Create a concise offer-specific snippet to copy into Blogger's Search Description field."""
     description = re.sub(r"\s+", " ", offer.description).strip()
     description = re.split(r"(?<=[.!?])\s+", description, maxsplit=1)[0]
-    if offer.end_at:
+    if offer.free_weekend and offer.end_at:
+        end_text = offer.end_at.astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y")
+        raw = f"{offer.title}: {offer.store} ücretsiz hafta sonu, {end_text} tarihine kadar ücretsiz oyna (geçici). {description}"
+    elif offer.end_at:
         end_text = offer.end_at.astimezone(ZoneInfo(timezone_name)).strftime("%d.%m.%Y")
         raw = f"{offer.title}: {offer.store} üzerinde ücretsiz oyun kampanyası {end_text} tarihine kadar. {description}"
     elif offer.is_timed:
@@ -362,6 +439,8 @@ def remember_original(post_id: str, title: str, content: str, now: datetime) -> 
 def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str],
                  now: datetime | None = None) -> str:
     title = f"{offer.title} Free on {offer.store} | Ücretsiz {offer.store} Fırsatı"
+    if offer.free_weekend:
+        title = f"{offer.title} Free Weekend on {offer.store} | Ücretsiz Hafta Sonu (Geçici)"
     payload = {
         "kind": "blogger#post", "title": title, "content": content, "labels": labels,
     }
