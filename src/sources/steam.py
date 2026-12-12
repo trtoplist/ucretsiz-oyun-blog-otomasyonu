@@ -313,8 +313,51 @@ def source_steam_promos(seen: dict[str, Any], problems: list[str]) -> list[Offer
     return found
 
 
+def source_steam_free_weekends(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
+    """Steam Free Weekends as blog drafts (Recep, 2026-12-12): play free for a few days, not keep.
+
+    Found with src/free_weekend.py (Steam's own free_weekend window); the Turkish text, genres and
+    requirements come from appdetails like every Steam draft. A free weekend that was already sent
+    to the channels directly (before this change) is not drafted again.
+    """
+    from .. import free_weekend
+    games = free_weekend.find_free_weekends(problems, int(config.get("steam_free_weekend_min_reviews", 100)))
+    direct = free_weekend.shared_directly()
+    found: list[Offer] = []
+    for game in games:
+        oid = f"steam:{game['appid']}:fw:{int(game['end'].timestamp())}"
+        if oid in seen or game["key"] in direct:
+            continue
+        time.sleep(STEAM_DETAILS_DELAY)
+        try:
+            data = steam_app_details(game["appid"])
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"Steam app {game['appid']}: {type(exc).__name__}")
+            continue
+        if not data or data.get("type") != "game":
+            continue
+        description = clean_store_description(data.get("short_description")) or game.get("desc", "")
+        if not description:
+            continue
+        price = data.get("price_overview") or {}
+        original = str(price.get("initial_formatted") or price.get("final_formatted") or "").strip()[:20]
+        discount = int(price.get("discount_percent") or 0)
+        sale = str(price.get("final_formatted") or "").strip()[:20] if discount else ""
+        found.append(Offer(oid, game["title"], description, "Steam", game["url"],
+                           steam_image(data) or game.get("image", ""), steam_genres(data)[:3],
+                           clean_html((data.get("pc_requirements") or {}).get("minimum") or ""),
+                           "Ücretsiz hafta sonu (geçici; oyun kütüphanede kalmaz)", game["end"],
+                           "Steam resmî mağaza verisi · ücretsiz hafta sonu",
+                           language_support=steam_language_support(data), is_timed=True,
+                           original_price=original, kind="free_weekend", starts_at=game.get("start"),
+                           sale_price=sale, discount=discount))
+    return found
+
+
 def fetch(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
     promos = source_steam_promos(seen, problems)
+    if config.get("steam_free_weekend_enabled"):
+        promos += source_steam_free_weekends(seen, problems, config)
     # limited-time 100%-off giveaways need no reviews; new free-to-play games do
     return promos + source_steam(seen, problems, int(config.get("steam_recent_release_days", 30)),
                                  int(config.get("steam_min_reviews", 0)))

@@ -129,6 +129,10 @@ def link_line(url: str, link_in_comment: bool) -> str:
 
 
 def comment_text(info: dict[str, str]) -> str:
+    if info.get("kind") == "free_weekend":
+        if LANG == "en":
+            return f"🎮 How to play {info['title']} free (and until when) 👉 {info['url']}"
+        return f"🎮 {info['title']} nasıl ücretsiz oynanır, ne zamana kadar 👉 {info['url']}"
     if LANG == "en":
         return f"🎁 How to claim {info['title']}, step by step 👉 {info['url']}"
     return f"🎁 {info['title']} nasıl alınır, adım adım anlattık 👉 {info['url']}"
@@ -158,7 +162,42 @@ def build_message_en(info: dict[str, str], link_in_comment: bool = True) -> str:
     return "\n".join(lines)
 
 
+def build_free_weekend_message(info: dict[str, str], link_in_comment: bool = True) -> str:
+    """A Steam Free Weekend post: play free until the end, the game does not stay in the library."""
+    end = end_time(info)
+    sale = info.get("sale_price") and info.get("discount") and info.get("price")
+    tags = hashtags(info).split()
+    extra = ["#SteamFreeWeekend", "#FreeWeekend"] if LANG == "en" else ["#ÜcretsizHaftaSonu", "#SteamFreeWeekend"]
+    tags = " ".join(dict.fromkeys(extra + [t for t in tags if t not in ("#FreeGames", "#FreePCGames", "#Giveaway",
+                                                                         "#BedavaOyun", "#ÜcretsizOyun")]))
+    if LANG == "en":
+        lines = ["🎮 STEAM FREE WEEKEND! 🎮", "",
+                 f"🕹️ {info['title']} is FREE TO PLAY{en_where(info)} until {en_date(end) if end else 'the end of the weekend'}!",
+                 "⚠️ Temporary: free to play, NOT free to keep. The game will not stay in your library "
+                 "after the free weekend."]
+        if sale:
+            lines.append(f"💸 Want to keep it? It's {info['discount']}% off: {info['price']} → {info['sale_price']}")
+        hint = ("👇 How to play it free: guide and link in the first comment!" if link_in_comment
+                else f"👉 How to play it free: {info['url']}")
+        lines += ["", hint, "", "Tag a friend to play together 👇", "", tags]
+        return "\n".join(lines)
+    store = info.get("store", "").strip()
+    where = STORE_LOCATIVE.get(store.lower(), f"{store} mağazasında" if store else "")
+    lines = ["🎮 STEAM ÜCRETSİZ HAFTA SONU! 🎮", "",
+             f"🕹️ {info['title']} {where} {tr_date(end) + ' (TR saati)' if end else 'hafta sonu boyunca'} "
+             "tarihine kadar ÜCRETSİZ OYNANABİLİYOR!".replace("  ", " "),
+             "⚠️ Geçici: hediye değil. Süre bitince oyun kütüphanende KALMAZ."]
+    if sale:
+        lines.append(f"💸 Kalıcı almak istersen %{info['discount']} indirimde: {info['price']} → {info['sale_price']}")
+    hint = ("👇 Nasıl ücretsiz oynanır? Adım adım anlatım ve link ilk yorumda!" if link_in_comment
+            else f"👉 Nasıl oynanır: {info['url']}")
+    lines += ["", hint, "", "Arkadaşını etiketle, birlikte oynayın 👇", "", tags]
+    return "\n".join(lines)
+
+
 def build_message(info: dict[str, str], link_in_comment: bool = True) -> str:
+    if info.get("kind") == "free_weekend":
+        return build_free_weekend_message(info, link_in_comment)
     if LANG == "en":
         return build_message_en(info, link_in_comment)
     store = info.get("store", "").strip()
@@ -340,6 +379,16 @@ def post_story(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, st
 
 
 def reel_text(info: dict[str, str]) -> str:
+    if info.get("kind") == "free_weekend":
+        end = end_time(info)
+        if LANG == "en":
+            lines = [f"🎮 {info['title']} is FREE TO PLAY{en_where(info)} until {en_date(end) if end else 'the weekend ends'}!",
+                     "⚠️ Temporary: free to play, NOT free to keep.", EN_COMMENT_HINT.replace("claim", "play")]
+        else:
+            lines = [f"🎮 {info['title']} {tr_date(end) + ' (TR saati)' if end else 'hafta sonu'} tarihine kadar ÜCRETSİZ oynanabiliyor!",
+                     "⚠️ Geçici: hediye değil, oyun kütüphanende kalmaz.",
+                     "👇 Nasıl oynanır? Link ilk yorumda!"]
+        return "\n".join(lines + ["", build_free_weekend_message(info).split("\n")[-1] + " #Reels"])
     if LANG == "en":
         lines = [f"🎮 {info['title']} is FREE{en_where(info)} right now!"]
         end = end_time(info)
@@ -392,7 +441,8 @@ def post_reel(token: str, page_id: str, info: dict[str, str], made: tuple[bytes,
     Returns (published, Reel id or error, comment error or "").
     """
     if made is None:
-        made = reel_video(info, end_time(info), LANG)
+        from .telegram_share import start_time
+        made = reel_video(info, end_time(info), LANG, start_time(info))
     if made is None:
         return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)", ""
     video, cover = made
@@ -443,8 +493,8 @@ def send_reminders(token: str, page_id: str, posts: list[dict[str, Any]], sent: 
             continue
         info = parse_post(post)
         end = end_time(info)
-        if end is None or not (now < end <= now + REMINDER_WINDOW):
-            continue
+        if end is None or not (now < end <= now + REMINDER_WINDOW) or info.get("kind") == "free_weekend":
+            continue  # no "keep it forever" reminder for a free weekend
         info["url"] = str(record.get("url") or "") or https_url(info["url"])
         text = build_reminder(info, now, link_in_comment)
         if dry_run:

@@ -48,6 +48,16 @@ class Offer:
     description_en: str = ""
     # Normal store price before the giveaway, as the store formats it (e.g. "₺299,00"); "" if unknown.
     original_price: str = ""
+    # "free_weekend": a paid game anyone can PLAY for free for a few days (Steam Free Weekend); it does
+    # not stay in the library. The post and every share say so and give the end time.
+    kind: str = ""
+    starts_at: datetime | None = None
+    sale_price: str = ""   # discounted price to keep the game during a free weekend, "" if not on sale
+    discount: int = 0
+
+    @property
+    def free_weekend(self) -> bool:
+        return self.kind == "free_weekend"
 
     @property
     def timed(self) -> bool:

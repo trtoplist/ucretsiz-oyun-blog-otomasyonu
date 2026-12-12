@@ -95,7 +95,11 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sent_path = Path(tmp) / "free_weekend_sent.json"
             env = {"TELEGRAM_BOT_TOKEN": "t", "FACEBOOK_EN_PAGE_TOKEN": "f", "FACEBOOK_PAGE_TOKEN": "tr", "DRY_RUN": "0"}
+            config = Path(tmp) / "config.json"
+            config.write_text(json.dumps({**json.loads(free_weekend.CONFIG_PATH.read_text()),
+                                          "steam_free_weekend_direct": True}))
             with mock.patch.object(free_weekend, "SENT_PATH", sent_path), \
+                    mock.patch.object(free_weekend, "CONFIG_PATH", config), \
                     mock.patch.dict(free_weekend.os.environ, env), \
                     mock.patch.object(free_weekend, "find_free_weekends", return_value=[game]), \
                     mock.patch.object(free_weekend, "cover_image", return_value=b"jpg"), \
@@ -122,7 +126,11 @@ class RunTests(unittest.TestCase):
         game = free_weekend.free_weekend_game(item(), NOW, 100)
         with tempfile.TemporaryDirectory() as tmp:
             sent_path = Path(tmp) / "s.json"
+            config = Path(tmp) / "config.json"
+            config.write_text(json.dumps({**json.loads(free_weekend.CONFIG_PATH.read_text()),
+                                          "steam_free_weekend_direct": True}))
             with mock.patch.object(free_weekend, "SENT_PATH", sent_path), \
+                    mock.patch.object(free_weekend, "CONFIG_PATH", config), \
                     mock.patch.dict(free_weekend.os.environ, {"TELEGRAM_BOT_TOKEN": "t", "FACEBOOK_EN_PAGE_TOKEN": "", "DRY_RUN": "0"}), \
                     mock.patch.object(free_weekend, "find_free_weekends", return_value=[game]), \
                     mock.patch.object(free_weekend, "cover_image", return_value=None), \
@@ -134,3 +142,96 @@ class RunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirectSharingOffTests(unittest.TestCase):
+    def test_direct_sharing_is_off_by_default_now(self):
+        with mock.patch.object(free_weekend, "find_free_weekends") as find:
+            self.assertEqual(free_weekend.main([]), 0)
+        find.assert_not_called()
+
+
+class BlogDraftTests(unittest.TestCase):
+    """Since 2026-12-12 a free weekend is a blog draft; once published it is shared like other posts."""
+
+    def offer(self):
+        from src.common import Offer
+        return Offer("steam:1623730:fw:1", "Palworld", "Gizemli yaratıklarla savaş, çiftçilik yap.", "Steam",
+                     "https://store.steampowered.com/app/1623730/", "https://shared.akamai.steamstatic.com/a.jpg",
+                     ["Action"], "", "Ücretsiz hafta sonu (geçici; oyun kütüphanede kalmaz)",
+                     datetime.fromtimestamp(END, timezone.utc), "Steam", is_timed=True, original_price="$29.99",
+                     kind="free_weekend", starts_at=datetime.fromtimestamp(START, timezone.utc),
+                     sale_price="$20.99", discount=30, description_en="Fight, farm and build with Pals.")
+
+    def test_steam_source_drafts_free_weekends_but_not_ones_already_shared_directly(self):
+        from src.sources import steam
+        games = [free_weekend.free_weekend_game(item(), NOW, 100),
+                 free_weekend.free_weekend_game(item(appid=2399830, id=2399830, name="ARK"), NOW, 100)]
+        data = {"type": "game", "short_description": "Türkçe açıklama.", "genres": [],
+                "price_overview": {"initial_formatted": "₺500,00", "final_formatted": "₺350,00", "discount_percent": 30}}
+        with mock.patch.object(free_weekend, "find_free_weekends", return_value=games), \
+                mock.patch.object(free_weekend, "shared_directly", return_value={games[1]["key"]}), \
+                mock.patch.object(steam, "steam_app_details", return_value=data), \
+                mock.patch.object(steam.time, "sleep"):
+            offers = steam.source_steam_free_weekends({}, [], {})
+        self.assertEqual([o.title for o in offers], ["Palworld"])
+        o = offers[0]
+        self.assertEqual(o.id, f"steam:1623730:fw:{END}")
+        self.assertTrue(o.free_weekend and o.timed)
+        self.assertEqual((o.original_price, o.sale_price, o.discount), ("₺500,00", "₺350,00", 30))
+        with mock.patch.object(free_weekend, "find_free_weekends", return_value=games), \
+                mock.patch.object(free_weekend, "shared_directly", return_value=set()), \
+                mock.patch.object(steam, "steam_app_details", return_value=data), \
+                mock.patch.object(steam.time, "sleep"):
+            self.assertEqual(len(steam.source_steam_free_weekends({o.id: {}}, [], {})), 1)  # seen: skipped
+
+    def test_blog_post_says_temporary_in_both_languages(self):
+        from src import pipeline
+        content, labels, _ = pipeline.build_content(self.offer(), "Europe/Istanbul")
+        self.assertIn("not</strong> stay in your library", content)
+        self.assertIn("kütüphanenizde <strong>kalmaz</strong>", content)
+        self.assertIn("14.12.2026 21:00 (Türkiye saati)", content)
+        self.assertIn('data-kind="free_weekend"', content)
+        self.assertIn("Ücretsiz Hafta Sonu", labels)
+        self.assertNotIn("Ücretsiz Oyun", labels)
+        self.assertNotIn("Nasıl alınır", content)
+
+    def published(self):
+        from src import pipeline, telegram_share
+        content, _, _ = pipeline.build_content(self.offer(), "Europe/Istanbul")
+        info = telegram_share.parse_post({"id": "9", "url": "https://x.blogspot.com/p.html", "content": content,
+                                          "title": "Palworld Free Weekend on Steam"})
+        info["url"] = "https://x.blogspot.com/p.html"
+        return info
+
+    def test_telegram_caption_and_button_go_to_the_blog_post(self):
+        from src import telegram_share
+        info = self.published()
+        self.assertEqual(info["kind"], "free_weekend")
+        caption = telegram_share.build_caption(info)
+        self.assertIn("STEAM FREE WEEKEND", caption)
+        self.assertIn("NOT a giveaway", caption)
+        self.assertIn("Mon, Dec 14, 18:00 UTC", caption)
+        self.assertIn("<s>$29.99</s> ➔ <b>$20.99</b> (-30%)", caption)
+        self.assertNotIn("100% FREE GAME", caption)
+        self.assertEqual(telegram_share.keyboard(info["url"], True)["inline_keyboard"][0][0]["url"], info["url"])
+
+    def test_facebook_both_pages_and_reel_say_temporary_with_blog_link_comment(self):
+        from src import facebook_share
+        info = self.published()
+        tr = facebook_share.build_message(info)
+        self.assertIn("ÜCRETSİZ OYNANABİLİYOR", tr)
+        self.assertIn("kütüphanende KALMAZ", tr)
+        self.assertNotIn("sonsuza kadar", tr)
+        self.assertIn("https://x.blogspot.com/p.html", facebook_share.comment_text(info))
+        facebook_share.LANG = "en"
+        try:
+            en = facebook_share.build_message(info)
+            reel = facebook_share.reel_text(info)
+            comment = facebook_share.comment_text(info)
+        finally:
+            facebook_share.LANG = "tr"
+        self.assertIn("NOT free to keep", en)
+        self.assertNotIn("keep it forever", en.lower())
+        self.assertIn("NOT free to keep", reel)
+        self.assertIn("https://x.blogspot.com/p.html", comment)
