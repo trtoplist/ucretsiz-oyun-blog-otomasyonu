@@ -102,23 +102,28 @@ class RunTests(unittest.TestCase):
                     mock.patch("src.facebook_share.check_page", return_value=(True, "Free Game Alarm")) as check, \
                     mock.patch.object(free_weekend, "send_telegram", return_value=(True, "55")) as tg, \
                     mock.patch.object(free_weekend, "send_facebook",
-                                      return_value=(True, {"post_id": "1496993810169803_1"}, "")) as fb:
+                                      return_value=(True, {"post_id": "1496993810169803_1"}, "")) as fb, \
+                    mock.patch.object(free_weekend, "send_facebook_reel",
+                                      return_value=(True, {"video_id": "99"}, "")) as reel:
                 self.assertEqual(free_weekend.main([]), 0)
                 self.assertEqual(free_weekend.main([]), 0)  # second run: nothing new
             self.assertEqual(tg.call_count, 1)
             self.assertEqual(fb.call_count, 1)
+            self.assertEqual(reel.call_count, 1)
+            self.assertEqual(reel.call_args[0][1], "1496993810169803")
             self.assertEqual(fb.call_args[0][1], "1496993810169803")  # the English Page only
             self.assertEqual(check.call_args[0], ("f", "1496993810169803"))
             record = json.loads(sent_path.read_text())["sent"][game["key"]]
             self.assertEqual(record["telegram"]["message_id"], "55")
             self.assertEqual(record["facebook_en"]["post_id"], "1496993810169803_1")
+            self.assertEqual(record["facebook_en_reel"]["video_id"], "99")
 
     def test_failed_channel_is_retried_next_run(self):
         game = free_weekend.free_weekend_game(item(), NOW, 100)
         with tempfile.TemporaryDirectory() as tmp:
             sent_path = Path(tmp) / "s.json"
             with mock.patch.object(free_weekend, "SENT_PATH", sent_path), \
-                    mock.patch.dict(free_weekend.os.environ, {"TELEGRAM_BOT_TOKEN": "t", "FACEBOOK_EN_PAGE_TOKEN": ""}), \
+                    mock.patch.dict(free_weekend.os.environ, {"TELEGRAM_BOT_TOKEN": "t", "FACEBOOK_EN_PAGE_TOKEN": "", "DRY_RUN": "0"}), \
                     mock.patch.object(free_weekend, "find_free_weekends", return_value=[game]), \
                     mock.patch.object(free_weekend, "cover_image", return_value=None), \
                     mock.patch.object(free_weekend, "send_telegram", side_effect=[(False, "x"), (True, "7")]) as tg:

@@ -20,8 +20,10 @@ vertical image from src/facebook_story.py, uploaded as an unpublished photo and 
 with /photo_stories. Page stories through the API can only be a photo or video (no link sticker),
 so the image says the link is in the Page's post. A story that fails is reported, not retried.
 
-Each new post also goes out as a Reel (config facebook_reel_enabled, true by default): a 9-second
-vertical video from src/facebook_reel.py (made with ffmpeg in the workflow, no music, with its
+Each new post also goes out as a Reel (config facebook_reel_enabled, true by default): a vertical
+video from src/facebook_reel.py, narrated in the Page's language by an offline CC0 voice
+(src/facebook_voice.py; as long as the text, at most 89 seconds; 9 seconds without a voice), made
+with ffmpeg in the workflow (no music), with its
 finished picture as first frame and as the Reel's cover via /{video_id}/thumbnails), uploaded
 with the Reels API (/video_reels start, upload to rupload.facebook.com, finish as PUBLISHED). A Reel
 cannot carry a clickable link, so the Page adds the blog link as the Reel's first comment (only on a
@@ -370,23 +372,27 @@ def upload_video(token: str, video_id: str, video: bytes) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {"error": {"message": "unexpected response"}}
 
 
-def comment_on_reel(token: str, page_id: str, video_id: str, info: dict[str, str]) -> tuple[bool, str]:
+def comment_on_reel(token: str, page_id: str, video_id: str, info: dict[str, str],
+                    message: str | None = None) -> tuple[bool, str]:
     """The blog link as the Page's comment on its own Reel; never on a video of another Page."""
     owner = graph_call("GET", video_id, token, {"fields": "from"}) if video_id.isdigit() else {}
     if str((owner.get("from") or {}).get("id") or "") != page_id:
         return False, f"video {video_id} bu sayfaya ait değil ya da okunamadı: {error_text(owner)}"
-    result = graph_call("POST", f"{video_id}/comments", token, {"message": comment_text(info)})
+    result = graph_call("POST", f"{video_id}/comments", token, {"message": message or comment_text(info)})
     if result.get("id"):
         return True, str(result["id"])
     return False, error_text(result)
 
 
-def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str, str]:
+def post_reel(token: str, page_id: str, info: dict[str, str], made: tuple[bytes, bytes] | None = None,
+              description: str | None = None, comment: str | None = None) -> tuple[bool, str, str]:
     """The offer's video as a Reel on page_id only (start, upload, publish), then the link comment.
 
+    made, description and comment default to the blog post's Reel; free_weekend.py passes its own.
     Returns (published, Reel id or error, comment error or "").
     """
-    made = reel_video(info, end_time(info), LANG)
+    if made is None:
+        made = reel_video(info, end_time(info), LANG)
     if made is None:
         return False, "Reels videosu üretilemedi (kapak indirilemedi ya da ffmpeg hatası)", ""
     video, cover = made
@@ -403,11 +409,11 @@ def post_reel(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str
         print(f"Reels kapak resmi eklenemedi: {error_text(thumb)}", file=sys.stderr)
     result = graph_call("POST", f"{page_id}/video_reels", token,
                         {"upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
-                         "description": reel_text(info)})
+                         "description": description or reel_text(info)})
     if not result.get("success"):
         return False, f"Reels yayımlanamadı: {error_text(result)}", ""
-    done, comment = comment_on_reel(token, page_id, video_id, info)
-    return True, video_id, "" if done else comment
+    done, problem = comment_on_reel(token, page_id, video_id, info, comment)
+    return True, video_id, "" if done else problem
 
 
 def save_state(state: dict[str, Any]) -> None:

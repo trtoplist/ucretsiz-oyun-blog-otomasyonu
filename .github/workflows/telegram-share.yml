@@ -51,7 +51,7 @@ concurrency:
 jobs:
   share:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30 # narrated Reels take a minute or two each to render
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
       TEST_LATEST: ${{ inputs.test_latest && '1' || '0' }}
@@ -92,6 +92,34 @@ jobs:
         run: pip install --require-hashes -r requirements.lock
       - name: Reels videosu için ffmpeg'i hazırla
         run: command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+      - name: Reels seslendirmesi için Piper'ı kur (hash doğrulamalı)
+        # Offline text-to-speech, free and open source; Reels go out without narration if this fails.
+        continue-on-error: true
+        run: pip install --require-hashes -r requirements-voice.lock
+      - name: Seslendirme seslerini önbellekten al
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/piper-voices
+          key: piper-voices-fettah-6fb8245-joe-5e5cbfd
+      - name: Seslendirme seslerini indir (CC0, sabit sürüm, sha256 doğrulamalı)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p ~/piper-voices && cd ~/piper-voices
+          HF=https://huggingface.co/rhasspy/piper-voices/resolve
+          while read -r sum path; do
+            name="$(basename "$path")"
+            [ -f "$name" ] && echo "$sum  $name" | sha256sum -c --quiet - && continue
+            curl -sSfL --retry 3 -o "$name" "$HF/$path"
+            echo "$sum  $name" | sha256sum -c --quiet -
+          done <<'VOICES'
+          5d14d5222f36aea2b8fc8dba097fcb18dcf8f5b33e5b2aa76b5e0b44602aa8d7 6fb8245d6d27fef8988272e0c8e9f5018da1bbbf/tr/tr_TR/fettah/medium/tr_TR-fettah-medium.onnx
+          0738ecd770d4102fa967a784ae89f64d846b1b5f104076e410c978fefa70b3e7 6fb8245d6d27fef8988272e0c8e9f5018da1bbbf/tr/tr_TR/fettah/medium/tr_TR-fettah-medium.onnx.json
+          abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2 5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/en/en_US/joe/medium/en_US-joe-medium.onnx
+          9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56 5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/en/en_US/joe/medium/en_US-joe-medium.onnx.json
+          VOICES
+          echo "PIPER_VOICE_TR=$HOME/piper-voices/tr_TR-fettah-medium.onnx" >> "$GITHUB_ENV"
+          echo "PIPER_VOICE_EN=$HOME/piper-voices/en_US-joe-medium.onnx" >> "$GITHUB_ENV"
       - name: Yeni yayınları Telegram kanalına gönder
         if: ${{ env.FACEBOOK_TEST_LATEST != '1' }}
         env:
