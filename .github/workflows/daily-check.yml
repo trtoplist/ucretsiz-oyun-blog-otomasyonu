@@ -41,22 +41,11 @@ jobs:
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
       - name: Reels seslendirme örneği (geçici)
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          sudo apt-get install -y -q ffmpeg >/dev/null 2>&1 || true
-          pip install -q piper-tts
-          mkdir -p ~/piper && cd ~/piper
-          curl -sSfLO https://huggingface.co/rhasspy/piper-voices/resolve/main/tr/tr_TR/fettah/medium/tr_TR-fettah-medium.onnx
-          curl -sSfLO https://huggingface.co/rhasspy/piper-voices/resolve/main/tr/tr_TR/fettah/medium/tr_TR-fettah-medium.onnx.json
-          cd "$GITHUB_WORKSPACE"
-          PIPER_VOICE_TR=~/piper/tr_TR-fettah-medium.onnx python .github/sample/sample.py
-          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add facebook-reels-seslendirme-ornek.mp4; git commit -qm "örnek video"
-          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; echo "::add-mask::$AUTH"
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push origin "HEAD:$GITHUB_REF_NAME"
-          exit 1
+          curl -s "https://huggingface.co/api/models/rhasspy/piper-voices/tree/main/tr/tr_TR?recursive=true" | python3 -c "import json,sys; [print('HF', x['path']) for x in json.load(sys.stdin) if x['path'].endswith('.onnx')]"
+          curl -s "https://huggingface.co/api/models/rhasspy/piper-voices/tree/main/en/en_US?recursive=true" | python3 -c "import json,sys; [print('HF', x['path']) for x in json.load(sys.stdin) if x['path'].endswith('.onnx')]"
+          curl -s -b "birthtime=0; mature_content=1; wants_mature_content=1" "https://store.steampowered.com/app/2399830/?cc=tr&l=english" | grep -io "[^<>]*free[^<>]*\(weekend\|until\|through\)[^<>]*" | head -8 | sed 's/^/ARK /'
+          curl -s "https://store.steampowered.com/api/appdetails?appids=2399830&cc=tr&l=english" | python3 -c "import json,sys; d=json.load(sys.stdin)['2399830']['data']; print('ARKD', d.get('is_free'), d.get('price_overview'), d.get('short_description')[:300])"
       - name: Testleri çalıştır
         run: python -m unittest discover -s tests -t .
       - name: Blogger taslaklarını oluştur
