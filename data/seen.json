@@ -1764,10 +1764,20 @@
       "title": "Dub With Friends",
       "created_at": "2026-12-12T03:01:33.257817+00:00",
       "url": "https://store.steampowered.com/app/5391940/"
+    },
+    "steam:2375530:fw:1797271200": {
+      "title": "Descenders Next",
+      "created_at": "2026-12-12T15:08:52.603782+00:00",
+      "url": "https://store.steampowered.com/app/2375530/"
+    },
+    "steam:1266470:fw:1797271200": {
+      "title": "Real VR Fishing",
+      "created_at": "2026-12-12T15:08:52.603782+00:00",
+      "url": "https://store.steampowered.com/app/1266470/"
     }
   },
   "translation_usage": {
-    "2026-12-12": 918
+    "2026-12-12": 1408
   },
   "translation_failures": {
     "steam:5527850": 2
