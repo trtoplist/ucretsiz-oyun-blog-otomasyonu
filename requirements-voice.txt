@@ -1,0 +1,2 @@
+# Reels narration only (offline Piper text-to-speech); installed by telegram-share.yml
+piper-tts==1.9.1

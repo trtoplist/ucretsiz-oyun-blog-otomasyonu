@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .facebook_story import (GREEN, GREY, H, RED, SUPPORTED, W, WHITE, YELLOW, background, end_text,
                              fit_title, font, rounded, tr_upper)
+from .facebook_voice import narrate, wav_seconds
 from .store_badge import LOGO_DIR, badge_for, download_image
 
 FPS = 30
@@ -33,6 +34,12 @@ AUDIO = ("aevalsrc='0.05*(sin(2*PI*220*t)+0.7*sin(2*PI*277.18*t)+0.6*sin(2*PI*32
          "*(0.6+0.4*sin(2*PI*0.25*t))*min(1,t/1.0)*min(1,(9-t)/0.6)"
          "+if(gte(t,2.2),0.32*exp(-(t-2.2)*4)*(sin(2*PI*1318.5*(t-2.2))+0.5*sin(2*PI*1975.5*(t-2.2))),0)"
          "+if(gte(t,4.6),0.18*exp(-(t-4.6)*5)*sin(2*PI*1760*(t-4.6)),0)':s=48000:d=9")
+# with narration: only the two chimes, quietly, under the voice
+CHIMES = ("aevalsrc='if(gte(t,2.2),0.16*exp(-(t-2.2)*4)*(sin(2*PI*1318.5*(t-2.2))+0.5*sin(2*PI*1975.5*(t-2.2))),0)"
+          "+if(gte(t,4.6),0.09*exp(-(t-4.6)*5)*sin(2*PI*1760*(t-4.6)),0)':s=48000:d={d}")
+VOICE_START = 0.4   # seconds of picture before the voice starts
+VOICE_TAIL = 1.2    # seconds after it ends
+MAX_DURATION = 89.0  # Facebook Reels: at most 90 seconds
 
 
 def _ease(x: float) -> float:
@@ -80,9 +87,11 @@ POSTER_T = 6.5  # everything is on screen by then
 # On-screen words for each Page: the Turkish "Bedava Oyun Alarmı" and the English "Free Game Alarm".
 LABELS = {
     "tr": {"header": "BEDAVA OYUN ALARMI", "free": "ÜCRETSİZ", "price": "Normal fiyatı {}",
-           "note": "LİNK İLK YORUMDA", "url": "facebook.com/BedavaOyunAlarmi"},
+           "note": "LİNK İLK YORUMDA", "url": "facebook.com/BedavaOyunAlarmi",
+           "weekend": "BEDAVA OYNA", "weekend_note": "Hediye değil · %{} indirimde", "weekend_plain": "Hediye değil, geçici"},
     "en": {"header": "FREE GAME ALARM", "free": "FREE", "price": "Regular price {}",
-           "note": "LINK IN FIRST COMMENT", "url": "facebook.com/FreeGameAlarm"},
+           "note": "LINK IN FIRST COMMENT", "url": "facebook.com/FreeGameAlarm",
+           "weekend": "PLAY FREE", "weekend_note": "Not a giveaway · {}% off", "weekend_plain": "Not a giveaway, temporary"},
 }
 EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -95,7 +104,7 @@ def en_end_text(end: datetime | None, free_to_play: bool) -> str:
 
 
 def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
-          note_text: str | None = None, lang: str = "tr"):
+          note_text: str | None = None, lang: str = "tr", duration: float = DURATION):
     """A function that draws the video's RGB frame at time t (seconds)."""
     words = LABELS["en" if lang == "en" else "tr"]
     cover = cover.convert("RGB")
@@ -131,11 +140,17 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
             items.append((im, y + im.height / 2, 1.3 + 0.12 * i))
             y += im.height + 10
     y += 26
-    free = _text(words["free"], font("InterDisplay-Black.otf", 150), GREEN)
+    weekend = info.get("kind") == "free_weekend"
+    free = _text(words["weekend" if weekend else "free"], font("InterDisplay-Black.otf", 150 if not weekend else 128), GREEN)
     free_y = y + free.height / 2
     y += free.height + 14
     free_to_play = info.get("timed") == "0"
-    if info.get("price") and not free_to_play:
+    if weekend:
+        line = words["weekend_note"].format(info["discount"]) if info.get("discount") else words["weekend_plain"]
+        price = _text(line, font("Inter-Bold.otf", 50), GREY)
+        items.append((price, y + price.height / 2, 3.1))
+        y += price.height + 24
+    elif info.get("price") and not free_to_play:
         price = _text(words["price"].format(info["price"]), font("Inter-Bold.otf", 50), GREY)
         items.append((price, y + price.height / 2, 3.1))
         y += price.height + 24
@@ -153,7 +168,7 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
         k = _ease((t - 0.15) / 0.7)
         if k > 0:
             # slow zoom inside the card over the whole clip
-            z = 1.0 + 0.12 * t / DURATION
+            z = 1.0 + 0.12 * t / duration
             sw, sh = cover.width / z, cover.height / z
             x0, y0 = (cover.width - sw) / 2, (cover.height - sh) * 0.45
             art = rounded(cover.resize((cw, ch), Image.LANCZOS, box=(x0, y0, x0 + sw, y0 + sh)), 28)
@@ -171,7 +186,7 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
         k = _ease((t - 4.6) / 0.6)
         _put(frame, note, W / 2, 1590 + note.height / 2, k, dy=120 * (1 - k))
         _put(frame, url, W / 2, 1718 + url.height / 2, _ease((t - 5.0) / 0.5))
-        fade = max(0.0, (t - (DURATION - 0.4)) / 0.4)
+        fade = max(0.0, (t - (duration - 0.4)) / 0.4)
         if fade:
             frame = Image.blend(frame, dark, fade * 0.85)
         return frame.convert("RGB")
@@ -180,12 +195,12 @@ def scene(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
 
 
 def frames(cover: Image.Image, info: dict[str, str], end: datetime | None = None,
-           note_text: str | None = None, lang: str = "tr"):
+           note_text: str | None = None, lang: str = "tr", duration: float = DURATION):
     """Yield the video's RGB frames. The first frame is the finished picture, so that whatever Facebook
     picks as the cover (the story preview uses the first frame) shows the whole offer, not a blur."""
-    draw = scene(cover, info, end, note_text, lang)
+    draw = scene(cover, info, end, note_text, lang, duration)
     yield draw(POSTER_T)
-    for n in range(1, int(FPS * DURATION)):
+    for n in range(1, int(FPS * duration)):
         yield draw(n / FPS)
 
 
@@ -197,16 +212,33 @@ def poster(cover: Image.Image, info: dict[str, str], end: datetime | None = None
 
 
 
-def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None = None, lang: str = "tr") -> bytes:
-    """MP4 bytes of the Reel for one offer. Raises RuntimeError when ffmpeg fails or is missing."""
+def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None = None, lang: str = "tr",
+                narration: bytes | None = None) -> bytes:
+    """MP4 bytes of the Reel for one offer. With narration (WAV bytes) the video lasts as long as the
+    voice; without it, 9 seconds with the generated sound. Raises RuntimeError when ffmpeg fails."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         raise RuntimeError("ffmpeg yok")
+    duration = DURATION
+    if narration:
+        duration = min(MAX_DURATION, max(DURATION, VOICE_START + wav_seconds(narration) + VOICE_TAIL))
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "reel.mp4"
+        if narration:
+            voice = Path(tmp) / "voice.wav"
+            voice.write_bytes(narration)
+            delay = int(VOICE_START * 1000)
+            audio_in = ["-f", "lavfi", "-i", CHIMES.format(d=f"{duration:.2f}"), "-i", str(voice),
+                        "-filter_complex",
+                        f"[2:a]aresample=48000,pan=stereo|c0=c0|c1=c0,adelay={delay}|{delay},"
+                        f"apad,atrim=0:{duration:.2f}[v];[1:a]pan=stereo|c0=c0|c1=c0[c];"
+                        "[v][c]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
+                        "-map", "0:v", "-map", "[a]"]
+        else:
+            audio_in = ["-f", "lavfi", "-i", AUDIO]
         cmd = [ffmpeg, "-y", "-loglevel", "error",
                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-               "-f", "lavfi", "-i", AUDIO,
+               *audio_in,
                "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                "-profile:v", "high", "-g", str(FPS * 2), "-keyint_min", str(FPS * 2), "-sc_threshold", "0",
                "-flags", "+cgop", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
@@ -216,7 +248,7 @@ def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None =
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err_file)
             assert proc.stdin is not None
             try:
-                for frame in frames(cover, info, end, lang=lang):
+                for frame in frames(cover, info, end, lang=lang, duration=duration):
                     proc.stdin.write(frame.tobytes())
             except BrokenPipeError:
                 pass
@@ -231,14 +263,16 @@ def render_reel(cover: Image.Image, info: dict[str, str], end: datetime | None =
         return out.read_bytes()
 
 
-def reel_video(info: dict[str, str], end: datetime | None = None, lang: str = "tr") -> tuple[bytes, bytes] | None:
+def reel_video(info: dict[str, str], end: datetime | None = None, lang: str = "tr",
+               start: datetime | None = None) -> tuple[bytes, bytes] | None:
     """Download the offer's cover and make the Reel (MP4, cover JPEG), or None when not possible."""
     cover = download_image(info.get("image", ""))
     if cover is None:
         print("Reels: kapak indirilemedi", file=sys.stderr)
         return None
     try:
-        return render_reel(cover, info, end, lang), poster(cover, info, end, lang)
+        narration = narrate(info, end, lang, start)
+        return render_reel(cover, info, end, lang, narration), poster(cover, info, end, lang)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"Reels: video üretilemedi: {type(exc).__name__}: {exc}", file=sys.stderr)
         return None

@@ -167,6 +167,7 @@ def free_weekend_game(item: dict[str, Any], now: datetime, min_reviews: int) -> 
     return {
         "appid": app_id,
         "title": title,
+        "start": start,
         "end": end,
         "key": f"{app_id}:{int(end.timestamp())}",
         "url": f"https://store.steampowered.com/app/{app_id}/",
@@ -246,6 +247,38 @@ def facebook_message(game: dict[str, Any]) -> str:
 
 def facebook_comment(game: dict[str, Any]) -> str:
     return f"🎮 Play {game['title']} free on Steam until {short_date(game['end'])} 👉 {game['url']}"
+
+
+def reel_info(game: dict[str, Any]) -> dict[str, str]:
+    """The game in the shape src/facebook_reel.py draws and narrates (kind free_weekend)."""
+    return {"kind": "free_weekend", "title": game["title"], "store": "Steam", "image": game.get("image", ""),
+            "url": game["url"], "price": game.get("price", ""), "desc_en": game.get("desc", ""),
+            "discount": str(game.get("discount") or "") if game.get("sale_price") else ""}
+
+
+def reel_description(game: dict[str, Any]) -> str:
+    lines = [f"🎮 {game['title']} is FREE TO PLAY on Steam until {en_date(game['end'])}!",
+             "⚠️ Temporary: free to play, NOT free to keep.",
+             "👇 Steam link in the first comment!", ""]
+    tags = ["#SteamFreeWeekend", "#FreeWeekend", "#Steam", "#PCGaming"]
+    if game_hashtag(game["title"]):
+        tags.append(game_hashtag(game["title"]))
+    lines.append(" ".join(tags + ["#Reels"]))
+    return "\n".join(lines)
+
+
+def send_facebook_reel(token: str, page_id: str, game: dict[str, Any]) -> tuple[bool, dict[str, Any], str]:
+    """The free weekend as a narrated Reel on the English Page, with the Steam link as its first comment."""
+    from .facebook_reel import reel_video
+    from .facebook_share import post_reel
+    info = reel_info(game)
+    made = reel_video(info, game["end"], "en", game.get("start"))
+    if made is None:
+        return False, {}, "Reels videosu üretilemedi"
+    ok, detail, problem = post_reel(token, page_id, info, made, reel_description(game), facebook_comment(game))
+    if not ok:
+        return False, {}, detail
+    return True, {"video_id": detail}, problem
 
 
 def cover_image(game: dict[str, Any]) -> bytes | None:
@@ -386,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
                 problems.append("facebook")
         else:
             channels.append("facebook_en")
+        if "facebook_en" in channels and config.get("facebook_reel_enabled", True):
+            channels.append("facebook_en_reel")
 
     failures = 0
     done = {channel: 0 for channel in channels}
@@ -422,6 +457,16 @@ def main(argv: list[str] | None = None) -> int:
                 failures += 1
                 print(f"Facebook {'yorum ' if ok else ''}hatası ({game['title']}): {problem}", file=sys.stderr)
             done["facebook_en"] += 1
+            save_state(state)
+        if "facebook_en_reel" in todo and "facebook_en" in record:
+            ok, reel_record, problem = send_facebook_reel(fb_token, page_id, game)
+            if ok:
+                record["facebook_en_reel"] = {**reel_record, "sent_at": now.isoformat()}
+                print(f"İngilizce Facebook'ta ücretsiz hafta sonu Reels'i paylaşıldı: {game['title']}")
+            if problem:
+                failures += 1
+                print(f"Facebook Reels {'yorum ' if ok else ''}hatası ({game['title']}): {problem}", file=sys.stderr)
+            done["facebook_en_reel"] += 1
             save_state(state)
     if not dry_run:
         save_state(state)
