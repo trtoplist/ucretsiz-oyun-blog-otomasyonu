@@ -62,7 +62,11 @@ def _en_price(price: str) -> str:
     return f"{match.group(1).replace('.', '')} Turkish lira" if match else ""
 
 
-def narration_text(info: dict[str, str], end: datetime | None, lang: str = "tr") -> str:
+def narration_text(info: dict[str, str], end: datetime | None, lang: str = "tr",
+                   start: datetime | None = None) -> str:
+    """What the voice says. info["kind"] == "free_weekend" is a play-for-free week (not to keep)."""
+    if info.get("kind") == "free_weekend":
+        return _weekend_text(info, start, end, lang)
     title = info.get("title", "").strip()
     store = info.get("store", "").strip()
     free_to_play = info.get("timed") == "0"
@@ -80,7 +84,7 @@ def narration_text(info: dict[str, str], end: datetime | None, lang: str = "tr")
             parts.append(f"The offer ends on {EN_MONTHS[utc.month - 1]} {utc.day}. Claim it once and keep it forever.")
         elif free_to_play:
             parts.append("It is free to play, no time limit.")
-        parts.append("The link is in the first comment. Follow Free Game Alarm so you never miss a free game!")
+        parts.append("Don't miss it! The link is in the first comment. Follow Free Game Alarm for more free games!")
         return " ".join(parts)
     where = TR_STORE.get(store.lower(), f"{store} mağazasında" if store else "")
     parts = [f"Bedava oyun alarmı! {title}, şu an {where} tamamen ücretsiz.".replace("  ", " ")]
@@ -97,7 +101,43 @@ def narration_text(info: dict[str, str], end: datetime | None, lang: str = "tr")
                      "Bir kez al, sonsuza kadar senin olsun.")
     elif free_to_play:
         parts.append("Oyun süresiz ücretsiz, istediğin zaman oyna.")
-    parts.append("Link ilk yorumda. Bedava oyunları kaçırmamak için sayfamızı takip et!")
+    parts.append("Sakın kaçırmayın! Link ilk yorumda. Bedava oyunlar için sayfamızı takip edin!")
+    return " ".join(parts)
+
+
+def _tr_day(moment: datetime) -> str:
+    local = moment.astimezone(TR_TZ)
+    return f"{local.day} {TR_MONTHS[local.month - 1]}"
+
+
+def _en_day(moment: datetime) -> str:
+    utc = moment.astimezone(ZoneInfo("UTC"))
+    return f"{EN_MONTHS[utc.month - 1]} {utc.day}"
+
+
+def _weekend_text(info: dict[str, str], start: datetime | None, end: datetime | None, lang: str) -> str:
+    title, store = info.get("title", "").strip(), info.get("store", "").strip()
+    discount = info.get("discount", "").strip()
+    if lang == "en":
+        when = f"from {_en_day(start)} to {_en_day(end)}" if start and end else (f"until {_en_day(end)}" if end else "")
+        parts = [f"Free game alert! You can play {title} for free on {store} this week, {when}.".replace(" ,", ",")]
+        desc = _sentences(info.get("desc_en", ""), MAX_DESCRIPTION)
+        if desc:
+            parts.append(desc)
+        if discount:
+            parts.append(f"If you like it, the game is also {discount} percent off right now.")
+        parts.append("Don't miss it! The link is in the first comment. Follow Free Game Alarm for more free games!")
+        return " ".join(parts)
+    where = TR_STORE.get(store.lower(), store)
+    when = (f"{_tr_day(start)} ile {_tr_day(end)} arasında" if start and end
+            else (f"{_tr_day(end)} tarihine kadar" if end else ""))
+    parts = [f"Bedava oyun alarmı! {title} bu hafta {where} {when} ücretsiz oynanabiliyor!".replace("  ", " ")]
+    desc = _sentences(info.get("desc_tr", ""), MAX_DESCRIPTION)
+    if desc:
+        parts.append(desc)
+    if discount:
+        parts.append(f"Beğenirseniz oyun şu an yüzde {discount} indirimde.")
+    parts.append("Sakın kaçırmayın! Link ilk yorumda. Bedava oyunlar için sayfamızı takip edin!")
     return " ".join(parts)
 
 

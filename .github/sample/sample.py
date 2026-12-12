@@ -5,13 +5,20 @@ from src.facebook_reel import render_reel
 from src.facebook_voice import narration_text, synthesize
 from src.common import clean_store_description
 from src.store_badge import download_image
-d = json.load(urllib.request.urlopen("https://store.steampowered.com/api/appdetails?appids=2853730&cc=tr&l=turkish"))["2853730"]["data"]
-info = {"title": "Skull and Bones Deluxe Edition", "store": "Epic Games", "timed": "1",
-        "desc_tr": clean_store_description(d.get("short_description")), "price": ""}
-end = datetime(2026, 12, 17, 16, 0, tzinfo=timezone.utc)
-text = narration_text(info, end, "tr")
-print("METİN:", text)
-voice = synthesize(text, "tr")
-print("SES:", voice and len(voice))
-cover = download_image(d["header_image"])
-open("facebook-reels-seslendirme-ornek.mp4", "wb").write(render_reel(cover, info, end, "tr", voice))
+APP = "2399830"
+def details(lang):
+    url = f"https://store.steampowered.com/api/appdetails?appids={APP}&cc=tr&l={lang}"
+    return json.load(urllib.request.urlopen(url))[APP]["data"]
+tr, en = details("turkish"), details("english")
+start = datetime.fromtimestamp(1796925600, timezone.utc)
+end = datetime.fromtimestamp(1797530400, timezone.utc)
+cover = download_image(en["header_image"])
+for lang, d in (("tr", tr), ("en", en)):
+    info = {"title": "ARK: Survival Ascended", "store": "Steam", "timed": "1", "kind": "free_weekend", "discount": "75",
+            "desc_tr": clean_store_description(tr.get("short_description")),
+            "desc_en": clean_store_description(en.get("short_description"))}
+    text = narration_text(info, end, lang, start)
+    print(f"METİN {lang}:", text)
+    voice = synthesize(text, lang)
+    print(f"SES {lang}:", voice and len(voice))
+    open(f"facebook-reels-seslendirme-ornek-{lang}.mp4", "wb").write(render_reel(cover, info, end, lang, voice))
