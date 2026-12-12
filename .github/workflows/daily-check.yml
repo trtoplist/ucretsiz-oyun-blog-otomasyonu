@@ -21,10 +21,10 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
-      TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+      TELEGRAM_ADMIN_CHAT_ID: ''  # test dalı: yöneticiye bildirim yok
     steps:
       - name: Kaynak kodunu al
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
@@ -40,6 +40,39 @@ jobs:
           cache-dependency-path: requirements.lock
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
+      - name: Reels seslendirme testi (geçici)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg >/dev/null)
+          pip install -q --require-hashes -r requirements-voice.lock
+          curl -sSf https://huggingface.co/api/models/rhasspy/piper-voices | python -c "import json,sys; print('HF main sha:', json.load(sys.stdin)['sha'])"
+          mkdir -p ~/piper && cd ~/piper
+          HF=https://huggingface.co/rhasspy/piper-voices/resolve
+          C=6fb8245d6d27fef8988272e0c8e9f5018da1bbbf
+          for f in $C/tr/tr_TR/fettah/medium/tr_TR-fettah-medium.onnx $C/tr/tr_TR/fettah/medium/tr_TR-fettah-medium.onnx.json \
+                   $C/tr/tr_TR/fettah/medium/MODEL_CARD \
+                   $C/tr/tr_TR/fahrettin/medium/tr_TR-fahrettin-medium.onnx $C/tr/tr_TR/fahrettin/medium/tr_TR-fahrettin-medium.onnx.json \
+                   $C/tr/tr_TR/fahrettin/medium/MODEL_CARD \
+                   main/en/en_US/joe/medium/en_US-joe-medium.onnx main/en/en_US/joe/medium/en_US-joe-medium.onnx.json main/en/en_US/joe/medium/MODEL_CARD; do
+            out="$(echo "$f" | cut -d/ -f4-5 | tr / _)_$(basename "$f")"
+            curl -sSfL -o "$out" "$HF/$f" || echo "YOK: $f"
+          done
+          sha256sum * ; for c in *MODEL_CARD; do echo "== $c"; cat "$c"; done
+          cd "$GITHUB_WORKSPACE"
+          export PIPER_VOICE_TR=~/piper/fettah_medium_tr_TR-fettah-medium.onnx PIPER_VOICE_TR_MAIN=~/piper/fettah_medium_tr_TR-fettah-medium.onnx
+          export PIPER_VOICE_TR_ALT=~/piper/fahrettin_medium_tr_TR-fahrettin-medium.onnx PIPER_VOICE_EN=~/piper/joe_medium_en_US-joe-medium.onnx
+          [ -f "$PIPER_VOICE_TR_ALT" ] || unset PIPER_VOICE_TR_ALT
+          python .github/sample/sample2.py
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ornek-*.mp4; git commit -qm "örnek videolar"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; echo "::add-mask::$AUTH"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push origin "HEAD:$GITHUB_REF_NAME"
       - name: Testleri çalıştır
         run: python -m unittest discover -s tests -t .
       - name: Blogger taslaklarını oluştur
