@@ -19,5 +19,7 @@
   "facebook_story_enabled": false,
   "facebook_en_enabled": true,
   "facebook_en_page_id": "1496993810169803",
-  "facebook_en_link_in_comment": true
+  "facebook_en_link_in_comment": true,
+  "steam_free_weekend_enabled": true,
+  "steam_free_weekend_min_reviews": 100
 }

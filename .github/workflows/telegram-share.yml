@@ -124,6 +124,14 @@ jobs:
           FACEBOOK_EN_PAGE_TOKEN: ${{ secrets.FACEBOOK_EN_PAGE_TOKEN }}
           FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
         run: python -m src.facebook_share --lang=en
+      - name: Steam ücretsiz hafta sonlarını paylaş (yalnız Telegram + İngilizce Facebook)
+        # Temporary "play free" weekends: never a blog post, never the Turkish Page.
+        if: ${{ !cancelled() && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          FACEBOOK_EN_PAGE_TOKEN: ${{ secrets.FACEBOOK_EN_PAGE_TOKEN }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+        run: python -m src.free_weekend
       - name: Gönderim kaydını sakla
         # always(): a message sent before a later failure must still be recorded to avoid reposting it.
         if: ${{ always() && env.DRY_RUN != '1' && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
@@ -132,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           files=""
-          for f in data/telegram_sent.json data/facebook_sent.json data/facebook_en_sent.json; do [ -f "$f" ] && files="$files $f"; done
+          for f in data/telegram_sent.json data/facebook_sent.json data/facebook_en_sent.json data/free_weekend_sent.json; do [ -f "$f" ] && files="$files $f"; done
           [ -n "$files" ] || { echo "Kayıt dosyası yok."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
