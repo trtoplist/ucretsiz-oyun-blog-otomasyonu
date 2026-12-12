@@ -41,27 +41,10 @@ jobs:
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
       - name: Reels seslendirme örneği (geçici)
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg >/dev/null)
-          pip install -q piper-tts
-          mkdir -p ~/piper && cd ~/piper
-          HF=https://huggingface.co/rhasspy/piper-voices/resolve
-          TRV=6fb8245d6d27fef8988272e0c8e9f5018da1bbbf/tr/tr_TR/fettah/medium
-          ENV=main/en/en_US/hfc_male/medium
-          for f in $TRV/tr_TR-fettah-medium.onnx $TRV/tr_TR-fettah-medium.onnx.json $TRV/MODEL_CARD $ENV/en_US-hfc_male-medium.onnx $ENV/en_US-hfc_male-medium.onnx.json $ENV/MODEL_CARD; do
-            curl -sSfL -o "$(basename $(dirname $(dirname $f)))-$(basename $f)" "$HF/$f"
+          for v in amy/medium arctic/medium bryce/medium joe/medium john/medium kristin/medium kusal/medium lessac/medium libritts_r/medium ljspeech/high norman/medium ryan/high sam/medium reza_ibrahim/medium; do
+            echo "== $v"; curl -sfL "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/$v/MODEL_CARD" | grep -i "license\|URL" | sed 's/^/CARD /'
           done
-          ls -la; for c in *MODEL_CARD; do echo "== $c"; sed 's/^/CARD /' "$c"; done
-          cd "$GITHUB_WORKSPACE"
-          PIPER_VOICE_TR=~/piper/fettah-tr_TR-fettah-medium.onnx PIPER_VOICE_EN=~/piper/hfc_male-en_US-hfc_male-medium.onnx python .github/sample/sample.py
-          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add facebook-reels-seslendirme-ornek-*.mp4; git commit -qm "örnek videolar"
-          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"; echo "::add-mask::$AUTH"
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push origin "HEAD:$GITHUB_REF_NAME"
-          exit 1
       - name: Testleri çalıştır
         run: python -m unittest discover -s tests -t .
       - name: Blogger taslaklarını oluştur
