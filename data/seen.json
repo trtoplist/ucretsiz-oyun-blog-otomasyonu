@@ -1784,10 +1784,20 @@
       "title": "FAT HOBO: Hobocop Saves Christmas",
       "created_at": "2026-12-13T09:01:51.658445+00:00",
       "url": "https://store.steampowered.com/app/4250170/"
+    },
+    "steam:1959420": {
+      "title": "Tugboat's Boneventure",
+      "created_at": "2026-12-14T03:01:59.513441+00:00",
+      "url": "https://store.steampowered.com/app/1959420/"
+    },
+    "steam:5538620": {
+      "title": "Pigeon Agents",
+      "created_at": "2026-12-14T03:01:59.513441+00:00",
+      "url": "https://store.steampowered.com/app/5538620/"
     }
   },
   "translation_usage": {
-    "2026-12-13": 171
+    "2026-12-14": 218
   },
   "translation_failures": {
     "steam:5527850": 2
