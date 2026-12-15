@@ -54,6 +54,8 @@ class Offer:
     starts_at: datetime | None = None
     sale_price: str = ""   # discounted price to keep the game during a free weekend, "" if not on sale
     discount: int = 0
+    # Steam game drafted only because a scan found nothing else: "yeni çıkan" or "popüler" ("" otherwise).
+    fallback: str = ""
 
     @property
     def free_weekend(self) -> bool:
