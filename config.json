@@ -9,6 +9,8 @@
   "steam_recent_release_days": 30,
   "steam_min_reviews": 25,
   "steam_max_drafts_per_run": 5,
+  "steam_fallback_enabled": true,
+  "steam_fallback_min_reviews": 10,
   "campaign_safety_hours": 2,
   "draft_only": true,
   "telegram_enabled": true,

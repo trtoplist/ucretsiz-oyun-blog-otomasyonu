@@ -646,3 +646,90 @@ class GogClaimInstructionsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SteamFallbackTests(unittest.TestCase):
+    """Recep (2026-12-15): a scan with no new game drafts one Steam game; new games first, then popular ones."""
+    config = {"steam_recent_release_days": 30, "steam_min_reviews": 25, "steam_fallback_min_reviews": 10}
+
+    @staticmethod
+    def details(name, released, genres=("Free to Play",)):
+        return {"type": "game", "is_free": True, "name": name, "short_description": "Short text.",
+                "release_date": {"date": released}, "genres": [{"description": g} for g in genres]}
+
+    def run_fallback(self, recent_page, popular_page, details, seen=None):
+        def fake(url, params=None):
+            if params.get("sort_by") == "Reviews_DESC":
+                return popular_page if params["start"] == 0 else steam_results()
+            return recent_page if params["start"] == 0 else steam_results()
+        with mock.patch.object(common, "get_json", side_effect=fake), \
+                mock.patch.object(steam, "steam_app_details", side_effect=lambda a: details.get(a)) as app_details:
+            offers = steam.source_steam_fallback(seen or {}, [], self.config)
+        return offers, [c.args[0] for c in app_details.call_args_list]
+
+    def test_most_reviewed_new_game_below_threshold(self):
+        today = datetime.now(timezone.utc).strftime("%d %b %Y")
+        recent = steam_results(steam_row("1", today, 12), steam_row("2", today, 23), steam_row("3", today, 5),
+                               steam_row("4", today, 300), steam_row("5", today, 22))
+        details = {"2": self.details("Idle Clicker", today), "5": self.details("Good New Game", today),
+                   "1": self.details("Other", today)}
+        offers, checked = self.run_fallback(recent, steam_results(), details, seen={"steam:9": {}})
+        # 4 is the normal source's (above 25), 3 is under 10; 2 is junk by name, so 5 wins
+        self.assertEqual(checked, ["2", "5"])
+        self.assertEqual([(o.title, o.fallback) for o in offers], [("Good New Game", "yeni çıkan")])
+
+    def test_popular_game_when_no_new_candidate(self):
+        today = datetime.now(timezone.utc).strftime("%d %b %Y")
+        popular = steam_results(steam_row("10", "9 Jul 2013", 2000000), steam_row("11", "1 Jan 2020", 90000),
+                                steam_row("12", "1 Jan 2021", 50000))
+        details = {"11": self.details("Big F2P", "1 Jan 2020"), "12": self.details("Unity Tool", "1 Jan 2021", ("Utilities",)),
+                   "13": self.details("Not shown", today)}
+        offers, checked = self.run_fallback(steam_results(steam_row("13", today, 3)), popular, details,
+                                            seen={"steam:10": {}})
+        self.assertEqual(checked, ["11"])  # 10 already posted, 13 under the fallback minimum
+        self.assertEqual([(o.title, o.fallback, o.id) for o in offers], [("Big F2P", "popüler", "steam:11")])
+
+    def test_popular_game_needs_free_to_play_genre(self):
+        popular = steam_results(steam_row("10", "1 Jan 2020", 9000), steam_row("11", "1 Jan 2020", 8000))
+        details = {"10": self.details("Free but not F2P", "1 Jan 2020", ("Indie",)), "11": self.details("Real F2P", "1 Jan 2020")}
+        offers, _ = self.run_fallback(steam_results(), popular, details)
+        self.assertEqual([o.title for o in offers], ["Real F2P"])
+
+
+class SteamFallbackPipelineTests(unittest.TestCase):
+    def run_main(self, found, fallback):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text(json.dumps({"draft_only": True, "publishing_enabled": True, "enabled_sources": ["steam"],
+                                       "steam_fallback_enabled": True}), encoding="utf-8")
+            fake_source = mock.Mock(order=40, store="Steam", key="steam", fetch=lambda s, p, c: list(found), diagnose=None)
+            drafted = []
+            with mock.patch.object(pipeline, "CONFIG_PATH", cfg), mock.patch.object(pipeline, "SEEN_PATH", Path(tmp) / "seen.json"), \
+                    mock.patch.object(pipeline, "SOURCES", {"steam": fake_source}), \
+                    mock.patch.object(pipeline, "source_steam_fallback", return_value=list(fallback)) as fb, \
+                    mock.patch.object(pipeline, "translate_description", return_value=("Türkçe.", 5, "ok")), \
+                    mock.patch.object(pipeline, "english_description", return_value=("English.", 0)), \
+                    mock.patch.object(pipeline, "blogger_service"), mock.patch.object(pipeline, "write_summary"), \
+                    mock.patch.object(pipeline, "create_draft", side_effect=lambda s, b, o, c, l: drafted.append(o.title) or "link"), \
+                    mock.patch.dict("os.environ", {"DRY_RUN": "0", "BLOGGER_BLOG_ID": "1"}):
+                self.assertEqual(pipeline.main([]), 0)
+                seen = json.loads((Path(tmp) / "seen.json").read_text(encoding="utf-8"))["seen"]
+        return drafted, fb.called, seen
+
+    @staticmethod
+    def offer(title, app_id):
+        return common.Offer(f"steam:{app_id}", title, "Text.", "Steam", f"https://store.steampowered.com/app/{app_id}/",
+                            "", [], "", "Süresiz ücretsiz (oynaması ücretsiz)", None, "Steam")
+
+    def test_empty_scan_drafts_fallback_and_marks_it_seen(self):
+        drafted, called, seen = self.run_main([], [self.offer("Backup", "7")])
+        self.assertTrue(called)
+        self.assertEqual(drafted, ["Backup"])
+        self.assertIn("steam:7", seen)
+
+    def test_no_fallback_when_scan_found_a_game(self):
+        drafted, called, _ = self.run_main([self.offer("Normal", "8")], [self.offer("Backup", "7")])
+        self.assertFalse(called)
+        self.assertEqual(drafted, ["Normal"])

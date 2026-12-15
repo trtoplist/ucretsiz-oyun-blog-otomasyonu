@@ -179,10 +179,46 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
         if f"steam:{app_id}" in seen or reviews < min_reviews or app_id in candidates:
             continue
         candidates.append(app_id)
+    return checked_offers(candidates[:STEAM_MAX_DETAILS], cutoff, problems)
+
+
+def steam_offer(app_id: str, data: dict[str, Any] | None, cutoff: date | None) -> Offer | None:
+    """Offer for a permanently free-to-play game that passes every quality filter, else None.
+
+    cutoff None: no release-day limit (the popular-game fallback); the other filters stay.
+    """
+    if not data or data.get("type") != "game" or data.get("is_free") is not True:
+        return None
+    release = data.get("release_date") or {}
+    release_text = str(release.get("date") or "").strip()
+    release_day = steam_release_day(release_text)
+    if cutoff is not None and (not release_day or release_day < cutoff):
+        return None
+    if cutoff is None and release.get("coming_soon") is True:
+        return None
+    genres = steam_genres(data)
+    if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
+        return None
+    if any(g.lower() in STEAM_EXCLUDED_GENRES for g in genres):
+        return None
+    title = str(data.get("name") or "").strip()
+    description = clean_store_description(data.get("short_description"))
+    if (not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title)
+            or NON_LATIN_TITLE_RE.search(title)):
+        return None
+    requirements_obj = data.get("pc_requirements") or {}
+    requirements = clean_html(requirements_obj.get("minimum") or "") if isinstance(requirements_obj, dict) else ""
+    return Offer(f"steam:{app_id}", title, description, "Steam", f"https://store.steampowered.com/app/{app_id}/",
+                 steam_image(data), genres[:3], requirements, "Süresiz ücretsiz (oynaması ücretsiz)", None,
+                 f"Steam Türkiye resmî mağaza kataloğu · çıkış: {release_text}",
+                 language_support=steam_language_support(data))
+
+
+def checked_offers(app_ids: list[str], cutoff: date | None, problems: list[str], limit: int = 0) -> list[Offer]:
+    """appdetails for each id, in order; the ones that pass steam_offer (stops after `limit` offers)."""
     found: list[Offer] = []
     failures = 0
-    for index, app_id in enumerate(candidates[:STEAM_MAX_DETAILS]):
-        oid = f"steam:{app_id}"
+    for index, app_id in enumerate(app_ids):
         if index:
             time.sleep(STEAM_DETAILS_DELAY)
         try:
@@ -193,33 +229,74 @@ def source_steam(seen: dict[str, Any], problems: list[str], days_new: int = 30,
             failures += 1
             if failures >= 3:
                 problems.append(f"Steam: ayrıntı servisi yanıt vermiyor/sınırladı ({type(exc).__name__}); "
-                                f"{len(candidates) - index - 1} aday sonraki taramaya kaldı")
+                                f"{len(app_ids) - index - 1} aday sonraki taramaya kaldı")
                 break
             problems.append(f"Steam app {app_id}: {type(exc).__name__}")
             continue
-        if not data or data.get("type") != "game" or data.get("is_free") is not True:
+        offer = steam_offer(app_id, data, cutoff)
+        if offer:
+            found.append(offer)
+            if limit and len(found) >= limit:
+                break
+    return found
+
+
+# Fallback (Recep, 2026-12-15): a scan that finds no new game at all drafts one Steam game anyway.
+# First choice: a free-to-play game from the last steam_recent_release_days days that has not reached
+# steam_min_reviews yet (the most-reviewed one, with at least steam_fallback_min_reviews). If there is none:
+# the most-reviewed free-to-play game of any age that was never posted. Tag, Latin-title and junk filters stay.
+STEAM_FREE_TO_PLAY_TAG = "113"
+STEAM_FALLBACK_DETAILS = 15   # appdetails calls per fallback tier
+STEAM_POPULAR_PAGES = 3       # 3 x 100 most-reviewed free-to-play games
+
+
+def popular_free_rows(problems: list[str]) -> list[tuple[str, date | None, int]]:
+    """Free-to-play games ordered by number of user reviews, most first."""
+    rows: list[tuple[str, date | None, int]] = []
+    for page in range(STEAM_POPULAR_PAGES):
+        try:
+            payload = common.get_json(STEAM_RESULTS_URL, params={
+                "category1": "998", "tags": STEAM_FREE_TO_PLAY_TAG, "maxprice": "free", "sort_by": "Reviews_DESC",
+                "cc": "tr", "l": "english", "start": page * STEAM_PAGE_SIZE, "count": STEAM_PAGE_SIZE,
+                "infinite": 1})
+        except (requests.RequestException, ValueError) as exc:
+            problems.append(f"Steam yedek: {type(exc).__name__}")
+            break
+        batch = parse_search_rows(str((payload or {}).get("results_html") or ""))
+        if not batch:
+            break
+        rows.extend(batch)
+    return rows
+
+
+def unseen_by_reviews(rows: list[tuple[str, date | None, int]], seen: dict[str, Any], min_reviews: int,
+                      below: int = 0, cutoff: date | None = None) -> list[str]:
+    """Unseen app ids with at least min_reviews (and fewer than `below`, if set), most-reviewed first."""
+    picked: dict[str, int] = {}
+    for app_id, day, reviews in rows:
+        if f"steam:{app_id}" in seen or app_id in picked or reviews < min_reviews:
             continue
-        release = data.get("release_date") or {}
-        release_text = str(release.get("date") or "").strip()
-        release_day = steam_release_day(release_text)
-        if not release_day or release_day < cutoff:
+        if (below and reviews >= below) or (cutoff and day and day < cutoff):
             continue
-        genres = steam_genres(data)
-        if not any(g.lower() in {"oynaması ücretsiz", "free to play"} for g in genres):
-            continue
-        if any(g.lower() in STEAM_EXCLUDED_GENRES for g in genres):
-            continue
-        title = str(data.get("name") or "").strip()
-        description = clean_store_description(data.get("short_description"))
-        if (not title or not description or common.EXCLUDED_RE.search(title) or STEAM_JUNK_RE.search(title)
-                or NON_LATIN_TITLE_RE.search(title)):
-            continue
-        requirements_obj = data.get("pc_requirements") or {}
-        requirements = clean_html(requirements_obj.get("minimum") or "")
-        found.append(Offer(oid, title, description, "Steam", f"https://store.steampowered.com/app/{app_id}/",
-                           steam_image(data), genres[:3], requirements, "Süresiz ücretsiz (oynaması ücretsiz)", None,
-                           f"Steam Türkiye resmî mağaza kataloğu · çıkış: {release_text}",
-                           language_support=steam_language_support(data)))
+        picked[app_id] = reviews
+    return sorted(picked, key=lambda app_id: -picked[app_id])
+
+
+def source_steam_fallback(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
+    """At most one Steam game for a scan that found nothing (see the comment above)."""
+    cutoff = datetime.now(timezone.utc).date() - timedelta(days=int(config.get("steam_recent_release_days", 30)))
+    # Below the normal threshold only: games above it belong to the normal source.
+    recent = unseen_by_reviews(free_search_rows(cutoff, problems), seen,
+                               int(config.get("steam_fallback_min_reviews", 10)),
+                               int(config.get("steam_min_reviews", 0)), cutoff)
+    found = checked_offers(recent[:STEAM_FALLBACK_DETAILS], cutoff, problems, limit=1)
+    kind = "yeni çıkan"
+    if not found:
+        popular = unseen_by_reviews(popular_free_rows(problems), seen, 0)
+        found = checked_offers(popular[:STEAM_FALLBACK_DETAILS], None, problems, limit=1)
+        kind = "popüler"
+    for offer in found:
+        offer.fallback = kind
     return found
 
 

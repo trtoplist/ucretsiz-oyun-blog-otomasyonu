@@ -158,6 +158,8 @@ GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor.
 | `publishing_enabled` | `true` | `false` olursa taslak üretimi kapanır (tarama yine çalışır). |
 | `draft_only` | `true` | Güvenlik kilidi; `true` değilse program çalışmaz. Yazılar her zaman taslaktır. |
 | `steam_max_drafts_per_run` | `5` | Bir çalıştırmada en fazla kaç Steam taslağı oluşturulacağı (Epic ve GOG için sınır yok). |
+| `steam_fallback_enabled` | `true` | Tarama hiç yeni oyun bulamazsa yine de 1 Steam oyunu taslağa alınır: önce son 30 günde çıkmış ama inceleme eşiğine ulaşmamış en çok incelemeli F2P oyun, o yoksa daha önce paylaşılmamış popüler bir F2P oyun. F2P etiketi, Latin harfli ad ve çöp filtresi aynen geçerlidir. |
+| `steam_fallback_min_reviews` | `10` | Yedek oyun yeni çıkanlardan seçilirken gereken en az inceleme sayısı. |
 | `campaign_safety_hours` | `2` | Bitmesine bu kadar saatten az kalan teklif taslak yapılmaz. |
 | `steam_recent_release_days` | `10` | Steam F2P oyunları için en fazla kaç gün önce çıkmış olmalı. |
 | `timezone` | `Europe/Istanbul` | Blog yazısındaki tarihlerin saat dilimi. |

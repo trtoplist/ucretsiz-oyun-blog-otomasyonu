@@ -144,6 +144,8 @@ GitHub's own schedule can run hours late or not at all, so the free [cron-job.or
 | `publishing_enabled` | `true` | `false` turns draft creation off (scanning still runs). |
 | `draft_only` | `true` | Safety lock; the program refuses to run unless it is `true`. Posts are always drafts. |
 | `steam_max_drafts_per_run` | `5` | Maximum Steam drafts per run (no limit for Epic and GOG). |
+| `steam_fallback_enabled` | `true` | When a scan finds no new game at all, one Steam game is drafted anyway: first the most-reviewed free-to-play game from the last 30 days that is still below the review threshold, otherwise a popular free-to-play game never posted before. The F2P tag, Latin-title and junk filters still apply. |
+| `steam_fallback_min_reviews` | `10` | Minimum reviews for a fallback game picked from new releases. |
 | `campaign_safety_hours` | `2` | Offers ending sooner than this are not drafted. |
 | `steam_recent_release_days` | `10` | Maximum age of Steam F2P games, in days. |
 | `timezone` | `Europe/Istanbul` | Time zone for dates in the blog post. |

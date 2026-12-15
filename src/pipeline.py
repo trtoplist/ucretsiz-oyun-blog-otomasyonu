@@ -22,7 +22,7 @@ from .common import (  # noqa: F401  (re-exported for backwards compatibility)
 )
 from .sources import SOURCES, store_hosts, supported_stores
 from .sources.epic import EPIC_IMAGE_HOSTS, source_epic  # noqa: F401
-from .sources.steam import STEAM_IMAGE_HOSTS, SteamResultParser, source_steam  # noqa: F401
+from .sources.steam import STEAM_IMAGE_HOSTS, SteamResultParser, source_steam, source_steam_fallback  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
@@ -79,6 +79,18 @@ def fetch_offers(config: dict[str, Any], seen: dict[str, Any]) -> tuple[list[Off
     far_future = datetime.max.replace(tzinfo=timezone.utc)
     offers.sort(key=lambda offer: (not offer.timed, offer.end_at or far_future))
     return offers, problems
+
+
+def fallback_enabled(config: dict[str, Any]) -> bool:
+    return bool(config.get("steam_fallback_enabled")) and "steam" in config.get("enabled_sources", DEFAULT_SOURCES)
+
+
+def fallback_offers(seen: dict[str, Any], problems: list[str], config: dict[str, Any]) -> list[Offer]:
+    try:
+        return source_steam_fallback(seen, problems, config)
+    except Exception as exc:  # noqa: BLE001 - the fallback must never break a scan
+        problems.append(f"Steam yedek: beklenmeyen hata {type(exc).__name__}")
+        return []
 
 
 def genre_label(offer: Offer) -> str:
@@ -511,6 +523,13 @@ def main(argv: list[str] | None = None) -> int:
             end = offer.end_at.astimezone(ZoneInfo(tz_name)).strftime("%d.%m.%Y %H:%M") if offer.end_at else "bitiş bilgisi yok"
             print(f"  [{offer.store}] {offer.title} · {offer.offer_type} · {end} · {offer.url}")
             lines.append(f"  - [{offer.store}] {offer.title} · {offer.offer_type} · {end}")
+        if fallback_enabled(config):
+            # Shown on every dry run (not only on empty ones) so the choice can be checked with real data.
+            picks = fallback_offers(seen, problems, config)
+            pick = (f"[Steam] {picks[0].title} ({picks[0].fallback}) · {picks[0].url}" if picks
+                    else "uygun aday yok")
+            print(f"Boş taramada seçilecek yedek oyun: {pick}" + ("" if not safe else " (bu taramada gerekmez)"))
+            lines.append(f"- Boş taramada seçilecek yedek oyun: {pick}" + ("" if not safe else " (bu taramada gerekmez)"))
         for problem in problems:
             print(f"Kaynak notu: {problem}")
         if problems:
@@ -533,17 +552,13 @@ def main(argv: list[str] | None = None) -> int:
     used_today = int(usage.get(usage_day, 0))
     failures: dict[str, int] = state.setdefault("translation_failures", {})
     translated_safe: list[Offer] = []
-    steam_taken = 0
-    for offer in safe:
-        # Limit is applied after translation: an untranslatable offer must not occupy the slot of a good one.
-        # the per-run cap is for the flood of new free-to-play games, not for limited-time giveaways
-        steam_f2p = offer.store == "Steam" and not offer.timed
-        if steam_f2p and steam_taken >= steam_max:
-            continue  # left unseen: drafted on a later run
+
+    def translated(offer: Offer) -> bool:
+        nonlocal used_today
         source_text = offer.description
-        translated, charged, status = translate_description(source_text, used_today)
+        text, charged, status = translate_description(source_text, used_today)
         used_today += charged
-        if not translated:
+        if not text:
             print(f"Atlandı ({offer.title}): {status}")
             if status not in TRANSIENT_TRANSLATION_STATUSES:
                 failures[offer.id] = failures.get(offer.id, 0) + 1
@@ -552,14 +567,31 @@ def main(argv: list[str] | None = None) -> int:
                                       "skipped": status}
                     failures.pop(offer.id, None)
                     print(f"Kalıcı olarak atlandı ({offer.title}): {MAX_TRANSLATION_FAILURES} başarısız çeviri")
-            continue
+            return False
         failures.pop(offer.id, None)
         offer.description_en, charged = english_description(source_text, used_today)
         used_today += charged
-        offer.description = translated
+        offer.description = text
         offer.translation_status = status
-        translated_safe.append(offer)
-        steam_taken += steam_f2p
+        return True
+
+    steam_taken = 0
+    for offer in safe:
+        # Limit is applied after translation: an untranslatable offer must not occupy the slot of a good one.
+        # the per-run cap is for the flood of new free-to-play games, not for limited-time giveaways
+        steam_f2p = offer.store == "Steam" and not offer.timed
+        if steam_f2p and steam_taken >= steam_max:
+            continue  # left unseen: drafted on a later run
+        if translated(offer):
+            translated_safe.append(offer)
+            steam_taken += steam_f2p
+    # Recep (2026-12-15): a scan that finds no new game at all still drafts one Steam game. Not when games
+    # were found but could not be translated: those come on the next scan.
+    if not safe and fallback_enabled(config):
+        for offer in fallback_offers(seen, problems, config):
+            if translated(offer):
+                print(f"Boş tarama yedeği ({offer.fallback}): {offer.title}")
+                translated_safe.append(offer)
     safe = translated_safe
     state["translation_usage"] = {usage_day: used_today}
     print(f"Resmî kaynaklardan Türkçe taslağa uygun yeni teklifler: {len(safe)}")
