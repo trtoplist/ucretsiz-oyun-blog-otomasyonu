@@ -1819,10 +1819,15 @@
       "title": "WRECKRUN RACING",
       "created_at": "2026-12-16T09:02:02.365033+00:00",
       "url": "https://store.steampowered.com/app/5591420/"
+    },
+    "steam:5589330": {
+      "title": "Dokimon Frontier",
+      "created_at": "2026-12-16T17:02:10.586997+00:00",
+      "url": "https://store.steampowered.com/app/5589330/"
     }
   },
   "translation_usage": {
-    "2026-12-16": 459
+    "2026-12-16": 669
   },
   "translation_failures": {
     "steam:5527850": 2
