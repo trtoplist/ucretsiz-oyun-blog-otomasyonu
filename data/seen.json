@@ -1809,10 +1809,15 @@
       "title": "Land Of The Valiants",
       "created_at": "2026-12-15T17:02:00.213828+00:00",
       "url": "https://store.steampowered.com/app/3920400/"
+    },
+    "steam:5570020": {
+      "title": "Saurora",
+      "created_at": "2026-12-16T03:02:23.352950+00:00",
+      "url": "https://store.steampowered.com/app/5570020/"
     }
   },
   "translation_usage": {
-    "2026-12-15": 291
+    "2026-12-16": 235
   },
   "translation_failures": {
     "steam:5527850": 2
