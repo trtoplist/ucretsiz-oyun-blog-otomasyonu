@@ -1834,10 +1834,15 @@
       "title": "Steel Aces",
       "created_at": "2026-12-17T03:02:11.505685+00:00",
       "url": "https://store.steampowered.com/app/2560840/"
+    },
+    "epic:b5d4165634b946f2a40e5162a7b6288f:2026-12-17T16:00:00+00:00:2026-12-18T16:00:00+00:00": {
+      "title": "My Time at Sandrock",
+      "created_at": "2026-12-17T16:31:18.741207+00:00",
+      "url": "https://store.epicgames.com/tr/p/my-time-at-sandrock"
     }
   },
   "translation_usage": {
-    "2026-12-17": 412
+    "2026-12-17": 556
   },
   "translation_failures": {
     "steam:5527850": 2
