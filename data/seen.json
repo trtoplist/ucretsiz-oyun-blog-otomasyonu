@@ -1824,10 +1824,20 @@
       "title": "Dokimon Frontier",
       "created_at": "2026-12-16T17:02:10.586997+00:00",
       "url": "https://store.steampowered.com/app/5589330/"
+    },
+    "steam:2453200": {
+      "title": "Metalstorm",
+      "created_at": "2026-12-17T03:02:11.505685+00:00",
+      "url": "https://store.steampowered.com/app/2453200/"
+    },
+    "steam:2560840": {
+      "title": "Steel Aces",
+      "created_at": "2026-12-17T03:02:11.505685+00:00",
+      "url": "https://store.steampowered.com/app/2560840/"
     }
   },
   "translation_usage": {
-    "2026-12-16": 669
+    "2026-12-17": 412
   },
   "translation_failures": {
     "steam:5527850": 2
