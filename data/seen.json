@@ -1859,10 +1859,15 @@
       "title": "Circle Empires",
       "created_at": "2026-12-18T15:20:38.215048+00:00",
       "url": "https://www.gog.com/en/game/circle_empires"
+    },
+    "epic:7b086ec5e2da42aa95a0197c4bea79e2:2026-12-18T16:00:00+00:00:2026-12-19T16:00:00+00:00": {
+      "title": "PlateUp!",
+      "created_at": "2026-12-18T17:02:26.163403+00:00",
+      "url": "https://store.epicgames.com/tr/p/plateup-a99631"
     }
   },
   "translation_usage": {
-    "2026-12-18": 990
+    "2026-12-18": 1123
   },
   "translation_failures": {
     "steam:5527850": 2
