@@ -1879,10 +1879,25 @@
       "title": "Grey Staithe",
       "created_at": "2026-12-19T09:02:20.046367+00:00",
       "url": "https://store.steampowered.com/app/5461490/"
+    },
+    "epic:72467132b3e742c79481a79eaf6c9acc:2026-12-19T16:00:00+00:00:2026-12-20T16:00:00+00:00": {
+      "title": "1000xRESIST",
+      "created_at": "2026-12-19T17:02:12.231965+00:00",
+      "url": "https://store.epicgames.com/tr/p/1000xresist-fd0537"
+    },
+    "steam:5641330": {
+      "title": "Nobunaga Arena",
+      "created_at": "2026-12-19T17:02:12.231965+00:00",
+      "url": "https://store.steampowered.com/app/5641330/"
+    },
+    "steam:4171130": {
+      "title": "Isekai Guardians",
+      "created_at": "2026-12-19T17:02:12.231965+00:00",
+      "url": "https://store.steampowered.com/app/4171130/"
     }
   },
   "translation_usage": {
-    "2026-12-19": 450
+    "2026-12-19": 915
   },
   "translation_failures": {
     "steam:5527850": 2
