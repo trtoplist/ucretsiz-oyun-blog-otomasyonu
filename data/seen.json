@@ -1869,10 +1869,15 @@
       "title": "Vampire Party",
       "created_at": "2026-12-18T17:05:21.821973+00:00",
       "url": "https://store.steampowered.com/app/5711280/"
+    },
+    "steam:5633100": {
+      "title": "Homicidy",
+      "created_at": "2026-12-19T03:02:10.914614+00:00",
+      "url": "https://store.steampowered.com/app/5633100/"
     }
   },
   "translation_usage": {
-    "2026-12-18": 1334
+    "2026-12-19": 256
   },
   "translation_failures": {
     "steam:5527850": 2
