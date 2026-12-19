@@ -1874,10 +1874,15 @@
       "title": "Homicidy",
       "created_at": "2026-12-19T03:02:10.914614+00:00",
       "url": "https://store.steampowered.com/app/5633100/"
+    },
+    "steam:5461490": {
+      "title": "Grey Staithe",
+      "created_at": "2026-12-19T09:02:20.046367+00:00",
+      "url": "https://store.steampowered.com/app/5461490/"
     }
   },
   "translation_usage": {
-    "2026-12-19": 256
+    "2026-12-19": 450
   },
   "translation_failures": {
     "steam:5527850": 2
