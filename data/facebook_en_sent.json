@@ -443,7 +443,9 @@
       "sent_at": "2026-12-19T17:41:50.239667+00:00",
       "post_id": "1496993810169803_122104824615582633",
       "comment_id": "122104824615582633_1822355792321877",
-      "reel": "1432946835405882"
+      "reel": "1432946835405882",
+      "reminded_at": "2026-12-20T01:02:46.585482+00:00",
+      "reminder_comment_id": "122105179383582633_2173922549872693"
     },
     "5831160887137467727": {
       "title": "Isekai Guardians",
@@ -452,6 +454,15 @@
       "post_id": "1496993810169803_122105094087582633",
       "comment_id": "122105094087582633_1251118394260777",
       "reel": "1574807577794214"
+    },
+    "3717052459972841855": {
+      "title": "Nobunaga Arena",
+      "url": "https://freesteamkeyalma.blogspot.com/2026/12/nobunaga-arena-free-on-steam-ucretsiz.html",
+      "sent_at": "2026-12-20T01:02:46.585482+00:00",
+      "post_id": "1496993810169803_122105178429582633",
+      "comment_id": "122105178429582633_1722388356159039",
+      "reel": "1388813503221717",
+      "reel_comment_error": "video 1388813503221717 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '1388813503221717' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
     }
   }
 }
