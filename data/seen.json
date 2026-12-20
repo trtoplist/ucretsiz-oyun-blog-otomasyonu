@@ -1899,10 +1899,15 @@
       "title": "Warpscape",
       "created_at": "2026-12-20T03:02:13.289347+00:00",
       "url": "https://store.steampowered.com/app/5053190/"
+    },
+    "steam:4781090": {
+      "title": "Friction",
+      "created_at": "2026-12-20T09:02:08.995614+00:00",
+      "url": "https://store.steampowered.com/app/4781090/"
     }
   },
   "translation_usage": {
-    "2026-12-20": 218
+    "2026-12-20": 392
   },
   "translation_failures": {
     "steam:5527850": 2
