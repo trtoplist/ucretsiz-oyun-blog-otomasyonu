@@ -481,6 +481,15 @@
       "post_id": "1496993810169803_122105900853582633",
       "comment_id": "122105900853582633_1507740884894667",
       "reel": "3081312678906583"
+    },
+    "2618918261967174395": {
+      "title": "Graveyard Keeper",
+      "url": "https://freesteamkeyalma.blogspot.com/2026/12/graveyard-keeper-free-on-epic-games.html",
+      "sent_at": "2026-12-20T16:17:16.616125+00:00",
+      "post_id": "1496993810169803_122105976039582633",
+      "comment_id": "122105976039582633_29640233508948526",
+      "reel": "2428158521292057",
+      "reel_comment_error": "video 2428158521292057 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '2428158521292057' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
     }
   }
 }
