@@ -1909,10 +1909,15 @@
       "title": "Graveyard Keeper",
       "created_at": "2026-12-20T16:15:19.427662+00:00",
       "url": "https://store.epicgames.com/tr/p/graveyard-keeper-fa5116"
+    },
+    "steam:5641690": {
+      "title": "Todo Crew",
+      "created_at": "2026-12-20T17:02:10.721950+00:00",
+      "url": "https://store.steampowered.com/app/5641690/"
     }
   },
   "translation_usage": {
-    "2026-12-20": 533
+    "2026-12-20": 701
   },
   "translation_failures": {
     "steam:5527850": 2
