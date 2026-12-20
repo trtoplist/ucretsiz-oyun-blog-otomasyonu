@@ -1904,10 +1904,15 @@
       "title": "Friction",
       "created_at": "2026-12-20T09:02:08.995614+00:00",
       "url": "https://store.steampowered.com/app/4781090/"
+    },
+    "epic:81a75596086e4f83892d91474be74590:2026-12-20T16:00:00+00:00:2026-12-21T16:00:00+00:00": {
+      "title": "Graveyard Keeper",
+      "created_at": "2026-12-20T16:15:19.427662+00:00",
+      "url": "https://store.epicgames.com/tr/p/graveyard-keeper-fa5116"
     }
   },
   "translation_usage": {
-    "2026-12-20": 392
+    "2026-12-20": 533
   },
   "translation_failures": {
     "steam:5527850": 2
