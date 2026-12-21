@@ -91,7 +91,16 @@ jobs:
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
       - name: Reels videosu için ffmpeg'i hazırla
-        run: command -v ffmpeg >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+        # A third-party apt source on the runner (e.g. packages.microsoft.com) sometimes answers 403;
+        # that must not stop the install, since ffmpeg comes from Ubuntu's own archive.
+        run: |
+          command -v ffmpeg >/dev/null && exit 0
+          for attempt in 1 2 3; do
+            sudo apt-get update -q || echo "::warning::apt-get update reported errors; installing anyway"
+            sudo apt-get install -y -q ffmpeg && exit 0
+            sleep 10
+          done
+          exit 1
       - name: Reels seslendirmesi için Piper'ı kur (hash doğrulamalı)
         # Offline text-to-speech, free and open source; Reels go out without narration if this fails.
         continue-on-error: true
@@ -121,7 +130,8 @@ jobs:
           echo "PIPER_VOICE_TR=$HOME/piper-voices/tr_TR-fettah-medium.onnx" >> "$GITHUB_ENV"
           echo "PIPER_VOICE_EN=$HOME/piper-voices/en_US-joe-medium.onnx" >> "$GITHUB_ENV"
       - name: Yeni yayınları Telegram kanalına gönder
-        if: ${{ env.FACEBOOK_TEST_LATEST != '1' }}
+        # Telegram needs no ffmpeg or voice, so a failed Reels setup step must not skip it.
+        if: ${{ !cancelled() && env.FACEBOOK_TEST_LATEST != '1' }}
         env:
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
