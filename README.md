@@ -144,7 +144,7 @@ Bundan sonra yapmanız gereken tek şey Blogger'daki taslakları kontrol edip ya
 GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor. Bu yüzden Telegram iş akışını ücretsiz [cron-job.org](https://cron-job.org) 2 saatte bir başlatır; 05:30, 11:30 ve 19:30'daki çağrılar mağaza taramasını da başlatır.
 
 1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → yeni token: yalnızca bu depo, izin **Actions: Read and write**.
-2. cron-job.org'da yeni iş: her 2 saatte bir, tek saatlerin buçuğunda (`30 1-23/2 * * *`), saat dilimi Europe/Istanbul.
+2. cron-job.org'da yeni iş: her 2 saatte bir, tek saatlerin buçuğunda (`30 1,3,5,7,9,11,13,15,17,19,21,23 * * *`), saat dilimi Europe/Istanbul.
    - URL: `https://api.github.com/repos/<kullanıcı>/<depo>/actions/workflows/telegram-share.yml/dispatches`
    - Yöntem **POST**, gövde `{"ref":"main"}`
    - Başlıklar: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`

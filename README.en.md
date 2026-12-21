@@ -130,7 +130,7 @@ From then on, all you do is review and publish the drafts in Blogger; they reach
 GitHub's own schedule can run hours late or not at all, so the free [cron-job.org](https://cron-job.org) starts the Telegram workflow every 2 hours; the 05:30, 11:30 and 19:30 calls also start the store scan.
 
 1. GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → new token: only this repository, permission **Actions: Read and write**.
-2. New cron-job.org job: every 2 hours at half past odd hours (`30 1-23/2 * * *`), time zone Europe/Istanbul.
+2. New cron-job.org job: every 2 hours at half past odd hours (`30 1,3,5,7,9,11,13,15,17,19,21,23 * * *`), time zone Europe/Istanbul.
    - URL: `https://api.github.com/repos/<owner>/<repo>/actions/workflows/telegram-share.yml/dispatches`
    - Method **POST**, body `{"ref":"main"}`
    - Headers: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Authorization: Bearer <token>`
