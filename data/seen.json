@@ -1944,10 +1944,25 @@
       "title": "OneShot: The Pancake Episode",
       "created_at": "2026-12-23T02:32:07.970715+00:00",
       "url": "https://store.steampowered.com/app/5628110/"
+    },
+    "epic:86cc1add6fcb4338a3507126ecb8c12b:2026-12-23T16:00:00+00:00:2026-12-24T16:00:00+00:00": {
+      "title": "Fortune Seller",
+      "created_at": "2026-12-23T16:06:02.910712+00:00",
+      "url": "https://store.epicgames.com/tr/p/fortune-seller-218103"
+    },
+    "steam:1144800": {
+      "title": "Drop In - VR F2P",
+      "created_at": "2026-12-23T16:06:02.910712+00:00",
+      "url": "https://store.steampowered.com/app/1144800/"
+    },
+    "steam:5656850": {
+      "title": "Crush Club",
+      "created_at": "2026-12-23T16:06:02.910712+00:00",
+      "url": "https://store.steampowered.com/app/5656850/"
     }
   },
   "translation_usage": {
-    "2026-12-23": 91
+    "2026-12-23": 753
   },
   "translation_failures": {
     "steam:5527850": 2
