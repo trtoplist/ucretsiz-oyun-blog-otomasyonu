@@ -545,6 +545,14 @@
       "comment_id": "122107843419582633_1902733744403200",
       "reel": "1830220598245979",
       "reel_comment_error": "video 1830220598245979 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '1830220598245979' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
+    },
+    "8993704831798014673": {
+      "title": "Fortune Seller",
+      "url": "https://freesteamkeyalma.blogspot.com/2026/12/fortune-seller-free-on-epic-games.html",
+      "sent_at": "2026-12-23T16:08:58.911170+00:00",
+      "post_id": "1496993810169803_122108083851582633",
+      "comment_id": "122108083851582633_1382459523897760",
+      "reel": "1884909722657908"
     }
   }
 }
