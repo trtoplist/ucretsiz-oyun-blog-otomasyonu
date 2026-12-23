@@ -1939,10 +1939,15 @@
       "title": "Sharkbaked",
       "created_at": "2026-12-22T16:32:07.370509+00:00",
       "url": "https://store.steampowered.com/app/4054580/"
+    },
+    "steam:5628110": {
+      "title": "OneShot: The Pancake Episode",
+      "created_at": "2026-12-23T02:32:07.970715+00:00",
+      "url": "https://store.steampowered.com/app/5628110/"
     }
   },
   "translation_usage": {
-    "2026-12-22": 946
+    "2026-12-23": 91
   },
   "translation_failures": {
     "steam:5527850": 2
