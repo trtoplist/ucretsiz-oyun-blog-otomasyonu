@@ -46,6 +46,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -117,6 +118,9 @@ def hashtags(info: dict[str, str]) -> str:
 
 COMMENT_HINT = "👇 Nasıl alınır? Adım adım anlatım ve link ilk yorumda!"
 MAX_COMMENT_ATTEMPTS = 5
+# seconds between reads of a just-published Reel before its link comment
+REEL_READ_WAITS = (15, 30, 45)
+pause = time.sleep
 
 
 EN_COMMENT_HINT = "👇 How to claim it? Step-by-step guide and link in the first comment!"
@@ -363,6 +367,38 @@ def retry_comments(token: str, page_id: str, sent: dict[str, Any], state: dict[s
     return failures
 
 
+def retry_reel_comments(token: str, page_id: str, sent: dict[str, Any], state: dict[str, Any]) -> int:
+    """Reel link comments that failed after publishing are tried again in later runs.
+
+    Returns how many gave up for good in this run (only those are reported as failures)."""
+    failures = 0
+    for record in sent.values():
+        if not isinstance(record, dict) or not record.get("reel") or not record.get("reel_comment_error"):
+            continue
+        attempts = int(record.get("reel_comment_attempts") or 1)
+        if attempts >= MAX_COMMENT_ATTEMPTS:
+            continue
+        info = {"title": str(record.get("title") or ""), "url": str(record.get("url") or "")}
+        if not info["url"]:
+            continue
+        done, detail = comment_on_reel(token, page_id, str(record["reel"]), info, waits=())
+        record["reel_comment_attempts"] = attempts + 1
+        if done:
+            record.pop("reel_comment_error", None)
+            record["reel_comment_id"] = detail
+            print(f"Bekleyen Reels link yorumu eklendi: {info['title']}")
+        else:
+            record["reel_comment_error"] = detail
+            if attempts + 1 >= MAX_COMMENT_ATTEMPTS:
+                failures += 1
+                print(f"Reels link yorumu {MAX_COMMENT_ATTEMPTS} denemede eklenemedi ({info['title']}): {detail}",
+                      file=sys.stderr)
+            else:
+                print(f"Reels link yorumu yine eklenemedi, sonra denenecek ({info['title']}): {detail}")
+        save_state(state)
+    return failures
+
+
 def post_story(token: str, page_id: str, info: dict[str, str]) -> tuple[bool, str]:
     """The offer's vertical story image as a Page story, only to page_id."""
     image = story_image(info, end_time(info))
@@ -422,9 +458,17 @@ def upload_video(token: str, video_id: str, video: bytes) -> dict[str, Any]:
 
 
 def comment_on_reel(token: str, page_id: str, video_id: str, info: dict[str, str],
-                    message: str | None = None) -> tuple[bool, str]:
+                    message: str | None = None, waits: tuple[int, ...] = REEL_READ_WAITS) -> tuple[bool, str]:
     """The blog link as the Page's comment on its own Reel; never on a video of another Page."""
-    owner = graph_call("GET", video_id, token, {"fields": "from"}) if video_id.isdigit() else {}
+    owner: dict[str, Any] = {}
+    # Right after publishing, Facebook can answer "does not exist" (code 100) while the Reel is still
+    # processing (seen on the English Page, 2026-12-20..24); only an unreadable video is asked again.
+    for wait in (0, *waits):
+        if wait:
+            pause(wait)
+        owner = graph_call("GET", video_id, token, {"fields": "from"}) if video_id.isdigit() else {}
+        if owner.get("from") or not video_id.isdigit():
+            break
     if str((owner.get("from") or {}).get("id") or "") != page_id:
         return False, f"video {video_id} bu sayfaya ait değil ya da okunamadı: {error_text(owner)}"
     result = graph_call("POST", f"{video_id}/comments", token, {"message": message or comment_text(info)})
@@ -645,6 +689,8 @@ def run(args: list[str], service: Any = None) -> int:
     sent: dict[str, Any] = state.setdefault("sent", {})
     pending = sorted((p for p in posts if str(p["id"]) not in sent), key=lambda p: str(p.get("published") or ""))
     failures = 0 if dry_run else retry_comments(token, page_id, sent, state)
+    if not dry_run and reel_enabled:
+        failures += retry_reel_comments(token, page_id, sent, state)
     # An empty body (Blogger's editor, 2026-12-11) is repaired by the Telegram step when the bot has the
     # original; one that is still empty here is not shared until it is fixed.
     pending = [p for p in pending if str(p.get("content") or "").strip()]
@@ -674,13 +720,14 @@ def run(args: list[str], service: Any = None) -> int:
                 reel_ok, reel_detail, reel_problem = post_reel(token, page_id, info)
                 sent[info["id"]]["reel" if reel_ok else "reel_error"] = reel_detail
                 if reel_problem:
-                    sent[info["id"]]["reel_comment_error"] = reel_problem
+                    sent[info["id"]].update({"reel_comment_error": reel_problem, "reel_comment_attempts": 1})
                 save_state(state)
                 if reel_ok:
                     print(f"Facebook Reels paylaşıldı: {info['title']}")
                     if reel_problem:
-                        failures += 1
-                        print(f"Reels link yorumu eklenemedi ({info['title']}): {reel_problem}", file=sys.stderr)
+                        # tried again in the next runs; reported only if it never succeeds
+                        print(f"Reels link yorumu eklenemedi, sonraki çalışmada denenecek ({info['title']}): "
+                              f"{reel_problem}")
                 else:
                     failures += 1
                     print(f"Facebook Reels paylaşılamadı ({info['title']}): {reel_detail}", file=sys.stderr)
