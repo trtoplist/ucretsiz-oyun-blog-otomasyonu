@@ -1969,13 +1969,18 @@
       "title": "Sea of Stars: Sunset Edition",
       "created_at": "2026-12-24T16:09:52.299263+00:00",
       "url": "https://store.epicgames.com/tr/p/sea-of-stars-sunset-edition-c9cf97"
+    },
+    "steam:4239590": {
+      "title": "Sword Master Story",
+      "created_at": "2026-12-24T16:32:06.679799+00:00",
+      "url": "https://store.steampowered.com/app/4239590/",
+      "skipped": "Çeviri Türkçe olarak doğrulanamadı"
     }
   },
   "translation_usage": {
-    "2026-12-24": 209
+    "2026-12-24": 237
   },
   "translation_failures": {
-    "steam:5527850": 2,
-    "steam:4239590": 2
+    "steam:5527850": 2
   }
 }
