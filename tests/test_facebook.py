@@ -47,6 +47,7 @@ class MainTests(unittest.TestCase):
         for p in [mock.patch.object(facebook_share, "SENT_PATH", self.sent_path),
                   mock.patch.object(facebook_share, "CONFIG_PATH", self.config_path),
                   mock.patch.object(facebook_share, "cover_with_badge", return_value=b"jpg"),
+                  mock.patch.object(facebook_share, "pause"),
                   mock.patch.dict("os.environ", {"BLOGGER_BLOG_ID": "1", "FACEBOOK_PAGE_TOKEN": "t",
                                                  "DRY_RUN": "0", "FACEBOOK_TEST_LATEST": "0"})]:
             p.start()
@@ -186,6 +187,46 @@ class MainTests(unittest.TestCase):
         record = json.loads(self.sent_path.read_text())["sent"]["p1"]
         self.assertEqual(record["reel"], "777")
         self.assertNotIn("reel_comment_error", record)
+
+    NOT_READY = {"error": {"message": "Object with ID '777' does not exist", "code": 100}}
+
+    def test_reel_still_processing_is_read_again_before_the_comment(self):
+        responses = [self.NOT_READY, self.NOT_READY, {"from": {"id": PAGE}}, {"id": "rc1"}]
+        with mock.patch.object(facebook_share, "graph_call", side_effect=responses) as call:
+            ok, detail = facebook_share.comment_on_reel("t", PAGE, "777", {"title": "x", "url": "https://e.com"})
+        self.assertEqual((ok, detail), (True, "rc1"))
+        self.assertEqual(facebook_share.pause.call_count, 2)
+        self.assertEqual(call.call_args_list[3][0][1], "777/comments")
+
+    def test_unreadable_reel_comment_waits_for_next_run_without_alert_then_succeeds(self):
+        self.enable_reel()
+        not_ready = [self.NOT_READY] * (1 + len(facebook_share.REEL_READ_WAITS))
+        with mock.patch.object(facebook_share, "reel_video", return_value=(b"mp4", b"jpg")), \
+                mock.patch.object(facebook_share, "upload_video", return_value={"success": True}), \
+                self.graph({"id": "ph", "post_id": f"{PAGE}_5"}, {"id": "c1"}, {"video_id": "777"}, {"success": True},
+                           {"success": True}, *not_ready):
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertEqual((record["reel"], record["reel_comment_attempts"]), ("777", 1))
+        self.assertIn("okunamadı", record["reel_comment_error"])
+        with self.graph({"from": {"id": PAGE}}, {"id": "rc9"}) as call:
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
+        self.assertEqual(call.call_args_list[2][0][1], "777/comments")
+        record = json.loads(self.sent_path.read_text())["sent"]["p1"]
+        self.assertEqual(record["reel_comment_id"], "rc9")
+        self.assertNotIn("reel_comment_error", record)
+
+    def test_reel_comment_that_never_works_alerts_once_after_last_attempt(self):
+        self.enable_reel()
+        last = facebook_share.MAX_COMMENT_ATTEMPTS - 1
+        self.sent_path.write_text(json.dumps({"sent": {"p1": {
+            "title": "Die Young", "url": "https://e.com/x.html", "reel": "777",
+            "reel_comment_error": "x", "reel_comment_attempts": last}}}))
+        with self.graph(self.NOT_READY):
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 1)
+        with self.graph() as call:  # attempts used up: no more calls, no more alerts
+            self.assertEqual(facebook_share.main([], service=self.service([post_from(offer())])), 0)
+        self.assertEqual(call.call_count, 1)
 
     def test_reel_comment_never_on_another_pages_video(self):
         with mock.patch.object(facebook_share, "graph_call", side_effect=[{"from": {"id": "999"}}]) as call:
