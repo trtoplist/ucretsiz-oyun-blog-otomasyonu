@@ -464,7 +464,8 @@
       "post_id": "1496993810169803_122105178429582633",
       "comment_id": "122105178429582633_1722388356159039",
       "reel": "1388813503221717",
-      "reel_comment_error": "video 1388813503221717 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '1388813503221717' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
+      "reel_comment_attempts": 2,
+      "reel_comment_id": "1388813503221717_1265349892821981"
     },
     "9040340470334290784": {
       "title": "Warpscape",
@@ -489,9 +490,10 @@
       "post_id": "1496993810169803_122105976039582633",
       "comment_id": "122105976039582633_29640233508948526",
       "reel": "2428158521292057",
-      "reel_comment_error": "video 2428158521292057 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '2428158521292057' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)",
       "reminded_at": "2026-12-20T23:01:44.733035+00:00",
-      "reminder_comment_id": "122106270117582633_1136705952698369"
+      "reminder_comment_id": "122106270117582633_1136705952698369",
+      "reel_comment_attempts": 2,
+      "reel_comment_id": "2428158521292057_1694758598869596"
     },
     "8343429821569866811": {
       "title": "Todo Crew",
@@ -544,7 +546,8 @@
       "post_id": "1496993810169803_122107843419582633",
       "comment_id": "122107843419582633_1902733744403200",
       "reel": "1830220598245979",
-      "reel_comment_error": "video 1830220598245979 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '1830220598245979' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
+      "reel_comment_attempts": 2,
+      "reel_comment_id": "1830220598245979_1060243903764614"
     },
     "8993704831798014673": {
       "title": "Fortune Seller",
@@ -563,7 +566,8 @@
       "post_id": "1496993810169803_122108182335582633",
       "comment_id": "122108182335582633_1195960419688861",
       "reel": "1724278875779425",
-      "reel_comment_error": "video 1724278875779425 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '1724278875779425' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
+      "reel_comment_attempts": 2,
+      "reel_comment_id": "1724278875779425_4608372212778968"
     },
     "1644161894165611660": {
       "title": "Drop In - VR F2P",
@@ -572,7 +576,16 @@
       "post_id": "1496993810169803_122108205669582633",
       "comment_id": "122108205669582633_2222520105322594",
       "reel": "1641073790655652",
-      "reel_comment_error": "video 1641073790655652 bu sayfaya ait değil ya da okunamadı: Unsupported get request. Object with ID '1641073790655652' does not exist, cannot be loaded due to missing permissions, or does not support this operation. Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api (code 100)"
+      "reel_comment_attempts": 2,
+      "reel_comment_id": "1641073790655652_2040522099936892"
+    },
+    "6713326311449133981": {
+      "title": "Sendokai Champions: Rising Senkun",
+      "url": "https://freesteamkeyalma.blogspot.com/2026/12/sendokai-champions-rising-senkun-free.html",
+      "sent_at": "2026-12-24T04:32:26.648643+00:00",
+      "post_id": "1496993810169803_122108302437582633",
+      "comment_id": "122108302437582633_1460346599596302",
+      "reel": "1486152660302332"
     }
   }
 }
