@@ -1967,9 +1967,10 @@
     }
   },
   "translation_usage": {
-    "2026-12-24": 0
+    "2026-12-24": 28
   },
   "translation_failures": {
-    "steam:5527850": 2
+    "steam:5527850": 2,
+    "steam:4239590": 1
   }
 }
