@@ -1975,10 +1975,15 @@
       "created_at": "2026-12-24T16:32:06.679799+00:00",
       "url": "https://store.steampowered.com/app/4239590/",
       "skipped": "Çeviri Türkçe olarak doğrulanamadı"
+    },
+    "steam:3919900": {
+      "title": "Dead Zone Revive",
+      "created_at": "2026-12-25T02:32:07.779853+00:00",
+      "url": "https://store.steampowered.com/app/3919900/"
     }
   },
   "translation_usage": {
-    "2026-12-24": 237
+    "2026-12-25": 233
   },
   "translation_failures": {
     "steam:5527850": 2
