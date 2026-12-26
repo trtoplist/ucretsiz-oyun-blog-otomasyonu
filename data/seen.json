@@ -1990,10 +1990,15 @@
       "title": "DEATHLOOP",
       "created_at": "2026-12-25T16:31:58.575609+00:00",
       "url": "https://store.epicgames.com/tr/p/deathloop"
+    },
+    "steam:5403550": {
+      "title": "Runemoor",
+      "created_at": "2026-12-26T02:31:57.165210+00:00",
+      "url": "https://store.steampowered.com/app/5403550/"
     }
   },
   "translation_usage": {
-    "2026-12-25": 718
+    "2026-12-26": 180
   },
   "translation_failures": {
     "steam:5527850": 2
