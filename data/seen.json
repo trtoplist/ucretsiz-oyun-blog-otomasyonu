@@ -2000,10 +2000,15 @@
       "title": "Necropolis",
       "created_at": "2026-12-26T08:32:01.251286+00:00",
       "url": "https://store.steampowered.com/app/5649750/"
+    },
+    "epic:a8e2ea044b3940f5ac72d4a6b287f3b4:2026-12-26T16:00:00+00:00:2026-12-27T16:00:00+00:00": {
+      "title": "UNBEATABLE",
+      "created_at": "2026-12-26T16:26:09.140901+00:00",
+      "url": "https://store.epicgames.com/tr/p/unbeatable-e0ea49"
     }
   },
   "translation_usage": {
-    "2026-12-26": 397
+    "2026-12-26": 532
   },
   "translation_failures": {
     "steam:5527850": 2
