@@ -1995,10 +1995,15 @@
       "title": "Runemoor",
       "created_at": "2026-12-26T02:31:57.165210+00:00",
       "url": "https://store.steampowered.com/app/5403550/"
+    },
+    "steam:5649750": {
+      "title": "Necropolis",
+      "created_at": "2026-12-26T08:32:01.251286+00:00",
+      "url": "https://store.steampowered.com/app/5649750/"
     }
   },
   "translation_usage": {
-    "2026-12-26": 180
+    "2026-12-26": 397
   },
   "translation_failures": {
     "steam:5527850": 2
