@@ -2010,10 +2010,15 @@
       "title": "Ascenfell",
       "created_at": "2026-12-26T16:33:14.350119+00:00",
       "url": "https://store.steampowered.com/app/5539860/"
+    },
+    "steam:5030690": {
+      "title": "Crooked Crumbs",
+      "created_at": "2026-12-27T02:32:04.046987+00:00",
+      "url": "https://store.steampowered.com/app/5030690/"
     }
   },
   "translation_usage": {
-    "2026-12-26": 745
+    "2026-12-27": 224
   },
   "translation_failures": {
     "steam:5527850": 2
