@@ -2015,10 +2015,15 @@
       "title": "Crooked Crumbs",
       "created_at": "2026-12-27T02:32:04.046987+00:00",
       "url": "https://store.steampowered.com/app/5030690/"
+    },
+    "steam:5650360": {
+      "title": "101 Cats: Merry Christmas!",
+      "created_at": "2026-12-27T08:31:55.018299+00:00",
+      "url": "https://store.steampowered.com/app/5650360/"
     }
   },
   "translation_usage": {
-    "2026-12-27": 224
+    "2026-12-27": 380
   },
   "translation_failures": {
     "steam:5527850": 2
