@@ -2035,10 +2035,15 @@
       "title": "L.U.N.A.",
       "created_at": "2026-12-28T02:32:05.543272+00:00",
       "url": "https://store.steampowered.com/app/5694980/"
+    },
+    "steam:5484380": {
+      "title": "The Park Keeper - First Days",
+      "created_at": "2026-12-28T08:32:01.771985+00:00",
+      "url": "https://store.steampowered.com/app/5484380/"
     }
   },
   "translation_usage": {
-    "2026-12-28": 221
+    "2026-12-28": 454
   },
   "translation_failures": {
     "steam:5527850": 2
