@@ -2030,10 +2030,15 @@
       "title": "Untorra",
       "created_at": "2026-12-27T16:32:16.875145+00:00",
       "url": "https://store.steampowered.com/app/5515410/"
+    },
+    "steam:5694980": {
+      "title": "L.U.N.A.",
+      "created_at": "2026-12-28T02:32:05.543272+00:00",
+      "url": "https://store.steampowered.com/app/5694980/"
     }
   },
   "translation_usage": {
-    "2026-12-27": 575
+    "2026-12-28": 221
   },
   "translation_failures": {
     "steam:5527850": 2
