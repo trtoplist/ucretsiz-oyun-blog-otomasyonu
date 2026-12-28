@@ -2045,10 +2045,15 @@
       "title": "Alien: Isolation",
       "created_at": "2026-12-28T16:13:45.644215+00:00",
       "url": "https://store.epicgames.com/tr/p/alien-isolation"
+    },
+    "steam:5458530": {
+      "title": "Flightless",
+      "created_at": "2026-12-28T16:32:04.201513+00:00",
+      "url": "https://store.steampowered.com/app/5458530/"
     }
   },
   "translation_usage": {
-    "2026-12-28": 595
+    "2026-12-28": 797
   },
   "translation_failures": {
     "steam:5527850": 2
