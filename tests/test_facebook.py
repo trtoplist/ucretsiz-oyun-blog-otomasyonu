@@ -313,6 +313,18 @@ class EnglishPageTests(unittest.TestCase):
         self.assertIn("p1", json.loads(self.en_path.read_text())["sent"])
         self.assertFalse(self.tr_path.exists())  # Turkish record untouched
 
+    def test_post_approved_for_other_places_is_not_shared(self):
+        p = post_from(offer())
+        for lang, chosen, calls in (("en", "tg fb", 1), ("tr", "tg fb_en", 1), ("en", "none", 1)):
+            q = dict(p, content=p["content"].replace('class="fgd-meta"', f'class="fgd-meta" data-channels="{chosen}"'))
+            self.assertIn("data-channels", q["content"])
+            page = self.EN_PAGE if lang == "en" else PAGE
+            for path in (self.tr_path, self.en_path):
+                path.write_text(json.dumps({"sent": {}}))
+            with mock.patch.object(facebook_share, "graph_call", side_effect=[{"id": page, "name": "x"}]) as call:
+                self.assertEqual(facebook_share.main([f"--lang={lang}"], service=MainTests.service(None, [q])), 0)
+            self.assertEqual(call.call_count, calls)  # only the Page check
+
     def test_turkish_token_on_english_step_stops(self):
         with mock.patch.object(facebook_share, "graph_call", side_effect=[{"id": PAGE}]) as call:
             self.assertEqual(facebook_share.main(["--lang=en"], service=mock.Mock()), 1)

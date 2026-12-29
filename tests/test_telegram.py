@@ -151,6 +151,15 @@ class MainTests(unittest.TestCase):
         self.assertEqual(payload["chat_id"], "@chan")
         self.assertEqual(payload["reply_markup"]["inline_keyboard"][0][0]["url"], "https://example.blogspot.com/2026/12/x.html")
 
+    def test_post_approved_without_telegram_is_not_sent(self):
+        self.sent_path.parent.mkdir(parents=True)
+        self.sent_path.write_text(json.dumps({"sent": {}}))
+        p = post_from(offer())
+        p["content"] = p["content"].replace('class="fgd-meta"', 'class="fgd-meta" data-channels="fb fb_en"')
+        with mock.patch.object(telegram_share, "telegram_call") as call:
+            self.assertEqual(telegram_share.main([], service=self.service([p])), 0)
+        call.assert_not_called()
+
     def test_photo_failure_falls_back_to_text_and_failure_not_recorded(self):
         self.sent_path.parent.mkdir(parents=True)
         self.sent_path.write_text(json.dumps({"sent": {}}))

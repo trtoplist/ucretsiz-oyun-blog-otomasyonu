@@ -8,6 +8,7 @@ from unittest import mock
 
 from src import panel_publish, pipeline
 from src.common import Offer
+from src.telegram_share import parse_post, wanted_on
 
 NOW = datetime.now(timezone.utc)
 UID = "11111111-2222-3333-4444-555555555555"
@@ -35,13 +36,13 @@ class Call:
 class Blogger:
     def __init__(self, live=(), drafts=()):
         self.lists = {"LIVE": list(live), "DRAFT": list(drafts)}
-        self.log = []
+        self.log, self.body, self.keeps = [], "", True
     def posts(self): return self
     def list(self, status, **_): return Call({"items": self.lists[status]})
     def insert(self, body, isDraft, **_):
         assert isDraft
         self.log.append(("insert", body["title"])); return Call({"id": "n1"})
-    def patch(self, postId, body, **_): self.log.append(("patch", postId)); return Call({})
+    def patch(self, postId, body, **_): self.log.append(("patch", postId)); self.body = body["content"]; return Call(body if self.keeps else {"content": ""})
     def publish(self, postId, **_): self.log.append(("publish", postId)); return Call({"url": f"https://b/{postId}"})
 
 
@@ -105,6 +106,28 @@ class PanelPublishTests(unittest.TestCase):
             s = Blogger()
             self.assertEqual(self.run_it(s, bad)[0], 2)
             self.assertEqual(s.log, [])
+
+    def test_chosen_places_are_marked_before_publishing(self):
+        for chosen in (["tg"], ["fb", "fb_en"], []):
+            for drafts in ([post("d1")], []):
+                s = Blogger(drafts=drafts)
+                code, saved = self.run_it(s, [item(channels=chosen)])
+                self.assertEqual((code, [x[0] for x in s.log][-2:]), (0, ["patch", "publish"]))
+                got = {"content": s.body}
+                self.assertEqual([c for c in panel_publish.CHANNELS if wanted_on(got, c)], chosen)
+                self.assertEqual(parse_post(got)["title"], "Test Game")
+                self.assertEqual(saved[UID]["channels"], chosen)
+
+    def test_not_published_when_blogger_drops_the_choice(self):
+        s = Blogger(drafts=[post("d1")]); s.keeps = False
+        code, _ = self.run_it(s, [item(channels=["tg"])])
+        self.assertEqual((code, s.log), (1, [("patch", "d1")]))
+
+    def test_ordinary_posts_go_everywhere(self):
+        self.assertTrue(all(wanted_on(post(), c) for c in panel_publish.CHANNELS))
+
+    def test_unknown_place_is_refused(self):
+        self.assertEqual(self.run_it(Blogger(), [item(channels=["x"])])[0], 2)
 
     def test_scan_skips_games_published_from_panel(self):
         self.run_it(Blogger(), [item()])
