@@ -1,0 +1,104 @@
+name: Panelden onaylanan oyunları yayımla
+
+# Started only by the admin panel's server (Supabase function "blog-share") after it has checked that the
+# signed-in user is the admin. Publishes the approved games on the blog, then starts the sharing workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      items:
+        description: "Panelin gönderdiği oyun listesi (JSON, en fazla 3 oyun)"
+        type: string
+        required: true
+      dry_run:
+        description: "Kuru çalıştırma: hiçbir şey yayımlamaz ve paylaşmaz; ne yapılacağını yazar"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write # to start the sharing workflow
+
+# Same group as the store scan: both write data/originals.json, so they must not run at the same time.
+concurrency:
+  group: free-game-daily-check
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+    steps:
+      - name: Kaynak kodunu al
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python ortamını hazırla
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Bağımlılıkları kur (hash doğrulamalı)
+        run: pip install --require-hashes -r requirements.lock
+      - name: Onaylanan oyunları blogda yayımla
+        env:
+          # The list goes in as an environment variable, never into the script text.
+          PANEL_ITEMS: ${{ inputs.items }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          MYMEMORY_EMAIL: ${{ secrets.MYMEMORY_EMAIL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: python -m src.panel_publish
+      - name: Sonuçları sakla
+        # always(): a post published before a later failure must still be recorded.
+        if: ${{ always() && env.DRY_RUN != '1' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in data/panel_posts.json data/originals.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then
+            echo "Yeni kayıt yok."
+            exit 0
+          fi
+          git commit -m "Update posts published from the panel"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$AUTH"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          for attempt in 1 2 3; do
+            # Rebase first: someone may have pushed since checkout, which made the old plain push fail.
+            if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 5))
+          done
+          echo "Panel kaydı GitHub'a gönderilemedi" >&2
+          exit 1
+      - name: Telegram ve Facebook paylaşımını hemen başlat
+        # always(): when one game failed, the others are still shared.
+        if: ${{ always() && env.DRY_RUN != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/telegram-share.yml/dispatches" -f ref="$GITHUB_REF_NAME" -f "inputs[skip_scan]=true"
+      - name: Hata olursa yöneticiye Telegram'dan haber ver
+        # Private message to the admin (secret TELEGRAM_ADMIN_CHAT_ID; the admin must /start the bot once).
+        if: ${{ failure() && env.TELEGRAM_ADMIN_CHAT_ID != '' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          WORKFLOW_TITLE: Panelden blog yayını
+        run: |
+          set -euo pipefail
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          text="$(printf '⚠️ %s başarısız oldu (%s).\nAyrıntılar: %s' "$WORKFLOW_TITLE" "$(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M')" "$run_url")"
+          # The token goes to curl through stdin, so it is never on the command line or in the log.
+          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" \
+            | curl -sS --fail -o /dev/null -K - \
+                --data-urlencode "chat_id=$TELEGRAM_ADMIN_CHAT_ID" --data-urlencode "text=$text" \
+                --data-urlencode "disable_web_page_preview=true"
