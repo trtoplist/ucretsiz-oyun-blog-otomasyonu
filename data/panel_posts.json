@@ -1,0 +1,16 @@
+{
+ "posts": {
+  "89957f9e-4a1d-4f84-88b3-9e8a907aa468": {
+   "status": "failed",
+   "error": "Türkçe açıklama hazırlanamadı: Çeviri Türkçe olarak doğrulanamadı",
+   "title": "The Survivalists",
+   "store": "Epic Games",
+   "channels": [
+    "tg",
+    "fb",
+    "fb_en"
+   ],
+   "at": "2026-12-29T16:02:05.063830+00:00"
+  }
+ }
+}
