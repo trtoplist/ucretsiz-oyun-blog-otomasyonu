@@ -57,7 +57,7 @@ import requests
 from .facebook_reel import reel_video
 from .facebook_story import story_image
 from .store_badge import cover_with_badge
-from .telegram_share import end_time, live_posts, parse_post
+from .telegram_share import end_time, live_posts, parse_post, wanted_on
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.json"
@@ -693,7 +693,8 @@ def run(args: list[str], service: Any = None) -> int:
         failures += retry_reel_comments(token, page_id, sent, state)
     # An empty body (Blogger's editor, 2026-12-11) is repaired by the Telegram step when the bot has the
     # original; one that is still empty here is not shared until it is fixed.
-    pending = [p for p in pending if str(p.get("content") or "").strip()]
+    pending = [p for p in pending if str(p.get("content") or "").strip()
+               and wanted_on(p, "fb_en" if LANG == "en" else "fb")]
     for post in pending[:MAX_PER_RUN]:
         info = parse_post(post)
         if not re.match(r"https?://", info["url"]):

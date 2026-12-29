@@ -99,6 +99,16 @@ def parse_post(post: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def wanted_on(post: dict[str, Any], channel: str) -> bool:
+    """False when the post was approved in the panel for other places only (src/panel_publish.py).
+
+    channel: "tg", "fb" (Turkish Page) or "fb_en". Posts without a choice go everywhere, as always.
+    """
+    parser = PostParser()
+    parser.feed(str(post.get("content") or ""))
+    return "channels" not in parser.meta or channel in parser.meta["channels"].split()
+
+
 def steam_app_id(content: str) -> str:
     match = re.search(r"https://store\.steampowered\.com/app/(\d+)", content)
     return match.group(1) if match else ""
@@ -415,7 +425,7 @@ def main(argv: list[str] | None = None, service: Any = None) -> int:
     state = json.loads(SENT_PATH.read_text(encoding="utf-8"))
     sent: dict[str, Any] = state.setdefault("sent", {})
     failures = restore_damaged_posts(service, blog_id, posts, set(sent), dry_run)
-    pending = [p for p in posts if str(p["id"]) not in sent and not p.get("_empty")]
+    pending = [p for p in posts if str(p["id"]) not in sent and not p.get("_empty") and wanted_on(p, "tg")]
     pending.sort(key=lambda p: str(p.get("published") or ""))  # oldest first, so the channel reads in order
     for post in pending[:MAX_PER_RUN]:
         info = parse_post(post)

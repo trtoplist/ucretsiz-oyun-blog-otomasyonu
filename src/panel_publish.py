@@ -6,6 +6,10 @@ For each game this module publishes the bot's own waiting draft, or writes the p
 has none, and records the result in data/panel_posts.json, which the panel reads back. The normal
 sharing workflow then sends the new posts to Telegram and both Facebook Pages.
 
+The admin also picks where a post goes (Telegram, Turkish Page, English Page; the blog always, because the
+others link to it). The choice is written into the post's hidden fgd-meta block before it goes live, so
+no sharing run can ever see the post without it.
+
 Approving twice is harmless: a game whose post is already live is only reported, never posted again.
 """
 from __future__ import annotations
@@ -21,7 +25,7 @@ from typing import Any
 from . import pipeline
 from .common import Offer, is_https_url, parse_date
 from .sources import store_hosts
-from .telegram_share import PostParser, is_damaged, parse_post, steam_app_id
+from .telegram_share import PostParser, is_damaged, parse_post, steam_app_id, wanted_on
 
 RESULTS_PATH = Path(__file__).resolve().parents[1] / "data" / "panel_posts.json"
 RESULTS_KEEP_DAYS = 60
@@ -30,6 +34,7 @@ POSTS_TO_CHECK = 50
 # The same game can be given away again later; an older live post does not block a new one.
 SAME_OFFER_DAYS = 30
 STORES = {"steam": "Steam", "epic": "Epic Games", "gog": "GOG"}
+CHANNELS = ("tg", "fb", "fb_en")
 OFFER_TYPES = {
     "f2p": "Süresiz ücretsiz oynanabilir",
     "permanent": "Süresiz ücretsiz",
@@ -53,6 +58,9 @@ def read_items(raw: str) -> list[dict[str, Any]]:
     for item in items:
         if not isinstance(item, dict) or not UUID_RE.fullmatch(str(item.get("id") or "")):
             raise ValueError("Geçersiz oyun kimliği")
+        chosen = item.setdefault("channels", list(CHANNELS))
+        if not isinstance(chosen, list) or any(c not in CHANNELS for c in chosen):
+            raise ValueError("Geçersiz paylaşım yeri")
     return items
 
 
@@ -124,8 +132,18 @@ def draft_end(post: dict[str, Any]) -> datetime | None:
     return parse_date(parser.meta.get("end"))
 
 
-def new_post(service: Any, blog_id: str, item: dict[str, Any], config: dict[str, Any], now: datetime) -> str:
-    """Write the post for a game the bot has no draft of. Returns the draft's id."""
+def with_channels(content: str, chosen: list[str]) -> str:
+    """The post body with the chosen places in its fgd-meta block (none chosen = blog only)."""
+    value = " ".join(c for c in CHANNELS if c in chosen) or "none"
+    content = re.sub(r'(<div class="fgd-meta"[^>]*?) data-channels="[^"]*"', r"\1", content)
+    marked, count = re.subn(r'<div class="fgd-meta"', f'<div class="fgd-meta" data-channels="{value}"', content, count=1)
+    if not count:
+        raise PanelError("Paylaşım yerleri yazıya işlenemedi")
+    return marked
+
+
+def new_post(service: Any, blog_id: str, item: dict[str, Any], config: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """Write the post for a game the bot has no draft of. Returns the draft."""
     offer = to_offer(item, now)
     source = offer.description
     description, _, status = pipeline.translate_description(source, 0)
@@ -137,7 +155,7 @@ def new_post(service: Any, blog_id: str, item: dict[str, Any], config: dict[str,
     result = pipeline.insert_draft(service, blog_id, offer, content, labels, now)
     if not result.get("id"):
         raise PanelError("Blogger taslağı oluşturamadı")
-    return str(result["id"])
+    return {"id": str(result["id"]), "title": offer.title, "content": content}
 
 
 def publish_item(service: Any, blog_id: str, item: dict[str, Any], drafts: list[dict[str, Any]],
@@ -153,12 +171,18 @@ def publish_item(service: Any, blog_id: str, item: dict[str, Any], drafts: list[
             to_offer(item, now)  # the same checks as a real run
         return {"status": "dry_run", "post_id": str((draft or {}).get("id") or ""), "url": "",
                 "from": "draft" if draft else "new"}
-    if draft is None:
-        post_id = new_post(service, blog_id, item, config, now)
-    else:
-        post_id = str(draft["id"])
-        if draft.get("_restore"):
-            service.posts().patch(blogId=blog_id, postId=post_id, body={"content": draft["content"]}).execute(num_retries=3)
+    post = draft or new_post(service, blog_id, item, config, now)
+    post_id = str(post["id"])
+    everywhere = set(item["channels"]) == set(CHANNELS)
+    if not everywhere:
+        content = with_channels(str(post.get("content") or ""), item["channels"])
+        saved = service.posts().patch(blogId=blog_id, postId=post_id, body={"content": content}).execute(num_retries=3)
+        # Without the mark the post would go everywhere, so it stays a draft unless Blogger kept it.
+        if any(wanted_on(saved, c) != (c in item["channels"]) for c in CHANNELS):
+            raise PanelError("Paylaşım yerleri yazıya işlenemedi")
+        pipeline.remember_original(post_id, text(item, "title", 200), content, now)
+    elif post.get("_restore"):
+        service.posts().patch(blogId=blog_id, postId=post_id, body={"content": post["content"]}).execute(num_retries=3)
     # Not retried automatically: a lost answer is settled by the next run's "already live" check.
     result = service.posts().publish(blogId=blog_id, postId=post_id).execute()
     return {"status": "live", "post_id": post_id, "url": str(result.get("url") or ""),
@@ -216,7 +240,7 @@ def main(service: Any = None) -> int:
         except Exception as exc:  # noqa: BLE001 - one game must not stop the others; details stay out of public logs
             result = {"status": "failed", "error": f"Beklenmeyen hata ({type(exc).__name__})"}
         failures += result["status"] == "failed"
-        result.update(title=title, store=STORES.get(text(item, "store", 20), ""), at=now.isoformat())
+        result.update(title=title, store=STORES.get(text(item, "store", 20), ""), channels=item["channels"], at=now.isoformat())
         print(f"{title}: {json.dumps(result, ensure_ascii=False)}")
         if not dry_run:
             results["posts"][item["id"]] = result

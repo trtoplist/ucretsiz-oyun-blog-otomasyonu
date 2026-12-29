@@ -154,7 +154,7 @@ GitHub's own schedule can run hours late or not at all, so the free [cron-job.or
 
 ## Approval from the admin panel
 
-Games approved in the **Blog** tab of the admin panel are published by `.github/workflows/panel-publish.yml` (`src/panel_publish.py`): the bot's waiting draft if there is one, otherwise a post written from the panel's data. Telegram/Facebook sharing starts right after. A game whose post is already live is never published twice. Results go to `data/panel_posts.json`. Publishing by hand in Blogger still works as before.
+Games approved in the **Blog** tab of the admin panel are published by `.github/workflows/panel-publish.yml` (`src/panel_publish.py`): the bot's waiting draft if there is one, otherwise a post written from the panel's data. Telegram/Facebook sharing starts right after. Telegram, the Turkish Page and the English Page can each be left out; the choice is kept in the post's hidden data block (`data-channels`). A game whose post is already live is never published twice. Results go to `data/panel_posts.json`. Publishing by hand in Blogger still works as before.
 
 ## Manual run options
 
