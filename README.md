@@ -170,6 +170,8 @@ GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor.
 
 Yönetim panelindeki **Blog** sekmesinde onaylanan oyunlar `.github/workflows/panel-publish.yml` ile yayımlanır (`src/panel_publish.py`). Botun bekleyen taslağı varsa o, yoksa panelden gelen bilgiyle yazılan yazı blogda yayımlanır ve Telegram/Facebook paylaşımı hemen başlatılır. Onaylarken Telegram, Türkçe Facebook ve İngilizce Facebook ayrı ayrı seçilebilir; seçim yazının gizli bilgi bloğuna (`data-channels`) yazılır. Yazısı zaten yayında olan oyun ikinci kez yayımlanmaz. Sonuçlar `data/panel_posts.json` dosyasına yazılır. Blogger'dan elle yayımlama eskisi gibi çalışır.
 
+Aynı sekmedeki **Özel gönderi** bölümünde elle yazılan gönderiler (resim, Türkçe/İngilizce metin, isteğe bağlı anket) `.github/workflows/panel-post.yml` ile paylaşılır (`src/panel_post.py`). Bunlar bloga girmez. Telegram'da gerçek anket açılır; Facebook API'si sayfa gönderisinde anket sunmadığı için orada seçenekler numaralı liste olur ve oylar yorumlara yazılır. Aynı gönderi bir yere ikinci kez gönderilmez; sonuçlar `data/panel_custom.json` dosyasına yazılır.
+
 ## Elle çalıştırma seçenekleri
 
 | İş akışı | Seçenek | Ne yapar |
