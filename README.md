@@ -166,6 +166,10 @@ GitHub'ın kendi zamanlaması saatlerce gecikebiliyor ya da hiç çalışmıyor.
 | `telegram_enabled` | `true` | `false` olursa Telegram iş akışı hiçbir şey göndermez. |
 | `telegram_chat_id` | `@freegamedealsdaily` | Kanal adı (`@kanal`) veya sayısal kimlik. |
 
+## Yönetim panelinden onay
+
+Yönetim panelindeki **Blog** sekmesinde onaylanan oyunlar `.github/workflows/panel-publish.yml` ile yayımlanır (`src/panel_publish.py`). Botun bekleyen taslağı varsa o, yoksa panelden gelen bilgiyle yazılan yazı blogda yayımlanır ve Telegram/Facebook paylaşımı hemen başlatılır. Yazısı zaten yayında olan oyun ikinci kez yayımlanmaz. Sonuçlar `data/panel_posts.json` dosyasına yazılır. Blogger'dan elle yayımlama eskisi gibi çalışır.
+
 ## Elle çalıştırma seçenekleri
 
 | İş akışı | Seçenek | Ne yapar |
