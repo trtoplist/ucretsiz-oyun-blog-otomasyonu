@@ -76,6 +76,16 @@ class PanelPublishTests(unittest.TestCase):
         code, _ = self.run_it(s, [item()])
         self.assertEqual((code, [x[0] for x in s.log]), (0, ["insert", "publish"]))
 
+    def test_game_without_a_real_description_gets_a_short_text(self):
+        for desc, translated in (("Test Game", None), ("A long enough English description of this game.", (None, 0, "kota"))):
+            s = Blogger()
+            with mock.patch.object(pipeline, "translate_description", return_value=translated) as translate, \
+                    mock.patch.object(pipeline, "insert_draft", wraps=pipeline.insert_draft) as insert:
+                code, _ = self.run_it(s, [item(desc=desc, desc_en=desc)])
+            self.assertEqual((code, [x[0] for x in s.log]), (0, ["insert", "publish"]))
+            self.assertEqual(translate.called, translated is not None)
+            self.assertIn("mağazasında", insert.call_args[0][3])
+
     def test_emptied_draft_is_restored_first(self):
         whole = post("d1")
         self.originals.write_text(json.dumps({"d1": {"content": whole["content"]}}))

@@ -142,14 +142,31 @@ def with_channels(content: str, chosen: list[str]) -> str:
     return marked
 
 
+def plain_text(offer: Offer, item: dict[str, Any], lang: str) -> str:
+    """Facts only, for a game whose store text is missing or could not be translated (The Survivalists, 2026-12-29)."""
+    timed = text(item, "type", 20) == "timed100"
+    if lang == "tr":
+        return (f"{offer.title}, {offer.store} mağazasında sınırlı süre için ücretsiz. Kampanya bitmeden hesabına "
+                "eklediğin oyun kütüphanende kalıcı olarak kalır." if timed else f"{offer.title}, {offer.store} mağazasında ücretsiz.")
+    return (f"{offer.title} is free on {offer.store} for a limited time. Add it to your account before the offer ends "
+            "and it stays in your library." if timed else f"{offer.title} is free on {offer.store}.")
+
+
 def new_post(service: Any, blog_id: str, item: dict[str, Any], config: dict[str, Any], now: datetime) -> dict[str, Any]:
     """Write the post for a game the bot has no draft of. Returns the draft."""
     offer = to_offer(item, now)
     source = offer.description
-    description, _, status = pipeline.translate_description(source, 0)
+    source_en = text(item, "desc_en", 1500) or source
+    # Epic sometimes gives only the title as the description; there is nothing to translate then.
+    usable = lambda value: len(value) >= 40 and norm(value) != norm(offer.title)  # noqa: E731
+    description, status = None, "Mağaza açıklama vermemiş"
+    if usable(source):
+        description, _, status = pipeline.translate_description(source, 0)
     if not description:
-        raise PanelError(f"Türkçe açıklama hazırlanamadı: {status}")
-    offer.description_en, _ = pipeline.english_description(text(item, "desc_en", 1500) or source, 0)
+        print(f"{offer.title}: kısa metin kullanıldı ({status})")
+        description = plain_text(offer, item, "tr")
+    offer.description_en = pipeline.english_description(source_en, 0)[0] if usable(source_en) else ""
+    offer.description_en = offer.description_en or plain_text(offer, item, "en")
     offer.description, offer.translation_status = description, status
     content, labels, _ = pipeline.build_content(offer, config.get("timezone", "Europe/Istanbul"))
     result = pipeline.insert_draft(service, blog_id, offer, content, labels, now)
