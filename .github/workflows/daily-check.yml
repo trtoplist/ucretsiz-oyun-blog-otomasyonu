@@ -9,13 +9,13 @@ on:
       dry_run:
         description: "Kuru çalıştırma: Blogger'a yazmaz, çeviri yapmaz, seen.json'u değiştirmez; yalnızca bulunan teklifleri listeler"
         type: boolean
-        default: false
+        default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: free-game-daily-check
+  group: oneoff-poll
   cancel-in-progress: false
 
 jobs:
@@ -40,71 +40,9 @@ jobs:
           cache-dependency-path: requirements.lock
       - name: Bağımlılıkları kur (hash doğrulamalı)
         run: pip install --require-hashes -r requirements.lock
-      - name: Testleri çalıştır
-        run: python -m unittest discover -s tests -t .
-      - name: Blogger taslaklarını oluştur
+      - name: Epic oylama gönderisi (tek seferlik)
         env:
-          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
-          MYMEMORY_EMAIL: ${{ secrets.MYMEMORY_EMAIL }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-        run: python -m src.pipeline
-      - name: Tekrarları önleme kaydını sakla
-        # always(): drafts created before a later failure must still be recorded to avoid duplicates.
-        if: ${{ always() && env.DRY_RUN != '1' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/seen.json
-          [ -f data/originals.json ] && git add data/originals.json
-          if git diff --cached --quiet; then
-            echo "Yeni teklif kaydı yok."
-            exit 0
-          fi
-          git commit -m "Update processed offer IDs"
-          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          echo "::add-mask::$AUTH"
-          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
-          for attempt in 1 2 3; do
-            # Rebase first: someone may have pushed since checkout, which made the old plain push fail.
-            if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
-              exit 0
-            fi
-            git rebase --abort 2>/dev/null || true
-            sleep $((attempt * 5))
-          done
-          echo "seen.json GitHub'a gönderilemedi" >&2
-          exit 1
-      - name: Çalıştırma özeti
-        if: always()
-        run: |
-          {
-            echo "## Ücretsiz oyun kontrolü"
-            echo "- Durum: ${{ job.status }}"
-            if [ "$DRY_RUN" = "1" ]; then
-              echo "- Kuru çalıştırma: Blogger'a hiçbir şey yazılmadı, seen.json değişmedi."
-            else
-              echo "- Kaynak özeti ve oluşturulan taslaklar üstte listelenir. Blogger > Taslaklar bölümünden inceleyin."
-              echo "- Yalnızca Blogger taslağı oluşturulur; hiçbir içerik kendiliğinden yayımlanmaz."
-            fi
-            echo "- E-posta bildirimi başarıyla tamamlanan her çalıştırma için garanti edilmez; GitHub bildirim ayarları ayrıca yapılandırılmalıdır."
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Hata olursa yöneticiye Telegram'dan haber ver
-        # Private message to the admin (secret TELEGRAM_ADMIN_CHAT_ID; the admin must /start the bot once).
-        if: ${{ failure() && env.TELEGRAM_ADMIN_CHAT_ID != '' }}
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          WORKFLOW_TITLE: Mağaza taraması
-        run: |
-          set -euo pipefail
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          text="$(printf '⚠️ %s başarısız oldu (%s).\nAyrıntılar: %s' "$WORKFLOW_TITLE" "$(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M')" "$run_url")"
-          # The token goes to curl through stdin, so it is never on the command line or in the log.
-          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" \
-            | curl -sS --fail -o /dev/null -K - \
-                --data-urlencode "chat_id=$TELEGRAM_ADMIN_CHAT_ID" --data-urlencode "text=$text" \
-                --data-urlencode "disable_web_page_preview=true"
+          FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+          FACEBOOK_EN_PAGE_TOKEN: ${{ secrets.FACEBOOK_EN_PAGE_TOKEN }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+        run: python -m src.oneoff_poll
