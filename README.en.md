@@ -152,6 +152,10 @@ GitHub's own schedule can run hours late or not at all, so the free [cron-job.or
 | `telegram_enabled` | `true` | `false` makes the Telegram workflow send nothing. |
 | `telegram_chat_id` | `@freegamedealsdaily` | Channel username (`@channel`) or numeric ID. |
 
+## Approval from the admin panel
+
+Games approved in the **Blog** tab of the admin panel are published by `.github/workflows/panel-publish.yml` (`src/panel_publish.py`): the bot's waiting draft if there is one, otherwise a post written from the panel's data. Telegram/Facebook sharing starts right after. A game whose post is already live is never published twice. Results go to `data/panel_posts.json`. Publishing by hand in Blogger still works as before.
+
 ## Manual run options
 
 | Workflow | Option | What it does |

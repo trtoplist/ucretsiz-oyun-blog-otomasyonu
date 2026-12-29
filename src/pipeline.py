@@ -448,8 +448,8 @@ def remember_original(post_id: str, title: str, content: str, now: datetime) -> 
     os.replace(tmp, ORIGINALS_PATH)
 
 
-def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str],
-                 now: datetime | None = None) -> str:
+def insert_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str],
+                 now: datetime | None = None) -> dict[str, Any]:
     title = f"{offer.title} Free on {offer.store} | Ücretsiz {offer.store} Fırsatı"
     if offer.free_weekend:
         title = f"{offer.title} Free Weekend on {offer.store} | Ücretsiz Hafta Sonu (Geçici)"
@@ -458,6 +458,12 @@ def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels:
     }
     result = service.posts().insert(blogId=blog_id, body=payload, isDraft=True).execute(num_retries=5)
     remember_original(str(result.get("id") or ""), offer.title, content, now or datetime.now(timezone.utc))
+    return result
+
+
+def create_draft(service: Any, blog_id: str, offer: Offer, content: str, labels: list[str],
+                 now: datetime | None = None) -> str:
+    result = insert_draft(service, blog_id, offer, content, labels, now)
     return str(result.get("url") or result.get("id") or "Taslak oluşturuldu")
 
 
@@ -494,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     else:
         blog_id = ""
+    from .panel_publish import published_from_panel  # here: panel_publish itself imports this module
     state = json.loads(SEEN_PATH.read_text(encoding="utf-8")) if SEEN_PATH.exists() else {"seen": {}}
     seen: dict[str, Any] = state.get("seen", {})
     offers, problems = fetch_offers(config, seen)
@@ -503,6 +510,11 @@ def main(argv: list[str] | None = None) -> int:
     for offer in offers:
         if offer.end_at and offer.end_at <= cutoff:
             print(f"Atlandı; kampanya bitiyor/bitmiş: {offer.title}")
+            continue
+        if published_from_panel(offer, now):
+            print(f"Atlandı; panelden zaten yayımlandı: {offer.title}")
+            if not dry_run:
+                seen[offer.id] = {"title": offer.title, "created_at": now.isoformat(), "url": offer.url, "skipped": "panel"}
             continue
         # Never draft an offer without a first-party product URL and store-hosted image.
         url_hosts, image_hosts = store_hosts(offer.store)

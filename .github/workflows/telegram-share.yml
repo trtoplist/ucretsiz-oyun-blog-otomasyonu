@@ -35,6 +35,10 @@ on:
         type: choice
         options: [both, tr, en]
         default: both
+      skip_scan:
+        description: "Mağaza taramasını başlatma (panel onayı sonrası çağrı bunu kullanır)"
+        type: boolean
+        default: false
       test_alert:
         description: "Deneme: hata bildirimini yöneticiye özelden gönderir (kanala bir şey gitmez)"
         type: boolean
@@ -63,7 +67,7 @@ jobs:
     steps:
       - name: Mağaza taraması saatiyse taramayı başlat
         # The 05:30, 11:30 and 19:30 calls also start the store scan (5-minute window).
-        if: ${{ github.event_name == 'workflow_dispatch' && env.DRY_RUN != '1' && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.skip_scan && env.DRY_RUN != '1' && env.TEST_LATEST != '1' && env.FACEBOOK_TEST_LATEST != '1' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
