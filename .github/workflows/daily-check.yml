@@ -30,6 +30,9 @@ jobs:
         # Actions are pinned to commit SHAs (tag in the comment) so a moved tag cannot swap the code.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The latest commit, not the one from when this run was queued: a run that waited must see what
+          # earlier runs have shared, or it shares the same game again (30 Dec 2026).
+          ref: ${{ github.ref_name }}
           # The token is not left in .git/config while the pipeline (and its secrets) run.
           persist-credentials: false
       - name: Python ortamını hazırla
