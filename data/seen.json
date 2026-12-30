@@ -2066,10 +2066,21 @@
       "title": "Purrmission Denied",
       "created_at": "2026-12-29T16:32:13.735397+00:00",
       "url": "https://store.steampowered.com/app/5403900/"
+    },
+    "steam:3869980": {
+      "title": "MONSTER WAR: Clicker & RPG",
+      "created_at": "2026-12-30T02:32:43.611809+00:00",
+      "url": "https://store.steampowered.com/app/3869980/",
+      "skipped": "panel"
+    },
+    "steam:5639120": {
+      "title": "Kuzark Online",
+      "created_at": "2026-12-30T02:32:43.611809+00:00",
+      "url": "https://store.steampowered.com/app/5639120/"
     }
   },
   "translation_usage": {
-    "2026-12-29": 380
+    "2026-12-30": 229
   },
   "translation_failures": {
     "steam:5527850": 2
