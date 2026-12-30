@@ -2077,10 +2077,15 @@
       "title": "Kuzark Online",
       "created_at": "2026-12-30T02:32:43.611809+00:00",
       "url": "https://store.steampowered.com/app/5639120/"
+    },
+    "steam:4374750": {
+      "title": "Bound By Fate - Cursed Soulmates",
+      "created_at": "2026-12-30T08:32:03.802831+00:00",
+      "url": "https://store.steampowered.com/app/4374750/"
     }
   },
   "translation_usage": {
-    "2026-12-30": 229
+    "2026-12-30": 355
   },
   "translation_failures": {
     "steam:5527850": 2
