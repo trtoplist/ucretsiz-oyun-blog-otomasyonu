@@ -1,13 +1,14 @@
 """This branch only, not for main: Recep's own game video as a Reel on both Facebook Pages.
 
-oneoff/{tr,en}.mp4 + .jpg (cover) + .txt (text) + -yorum.txt (link comment); a language without a video is
-skipped. A Page that already has a Reel with the same text is skipped. DRY_RUN=1 posts nothing.
+oneoff/<date>/{tr,en}.mp4 + .jpg (cover) + .txt (text) + -yorum.txt (link comment); a language without a video is
+skipped. Only the folder of today's date (Türkiye) goes out; a dry run checks every folder. A Page that already has a Reel with the same text is skipped. DRY_RUN=1 posts nothing.
 """
 import json
 import os
 import sys
+from datetime import datetime, timedelta
 
-from .facebook_share import ROOT, check_page, error_text, graph_call, post_reel
+from .facebook_share import ROOT, TR_TZ, check_page, error_text, graph_call, post_reel
 
 PAGES = {"tr": ("facebook_page_id", "FACEBOOK_PAGE_TOKEN"), "en": ("facebook_en_page_id", "FACEBOOK_EN_PAGE_TOKEN")}
 
@@ -15,7 +16,17 @@ PAGES = {"tr": ("facebook_page_id", "FACEBOOK_PAGE_TOKEN"), "en": ("facebook_en_
 def main() -> int:
     dry = os.environ.get("DRY_RUN") != "0"
     config = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
-    folder = ROOT / "oneoff"
+    # a run that waited in GitHub's queue past midnight still belongs to the evening before
+    day = (datetime.now(TR_TZ) - timedelta(hours=4)).date().isoformat()
+    folders = sorted(p for p in (ROOT / "oneoff").iterdir() if p.is_dir()) if dry else [ROOT / "oneoff" / day]
+    if not folders or not folders[0].is_dir():
+        print(f"{day} için video yok", file=sys.stderr)
+        return 1
+    return 1 if sum([share(folder, config, dry) for folder in folders]) else 0
+
+
+def share(folder, config, dry) -> int:
+    print(f"== {folder.name}")
     failures = 0
     for lang, (key, secret) in PAGES.items():
         if not (folder / f"{lang}.mp4").is_file():
@@ -50,7 +61,7 @@ def main() -> int:
         print(f"{name}: paylaşıldı {video} https://www.facebook.com/reel/{video} yorum={problem or 'tamam'} "
               f"yayında={check.get('published')} durum={json.dumps(check.get('status'))} "
               f"metin_aynı={str(check.get('description', '')).strip() == text}")
-    return 1 if failures else 0
+    return failures
 
 
 if __name__ == "__main__":
