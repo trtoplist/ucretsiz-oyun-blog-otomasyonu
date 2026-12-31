@@ -2082,10 +2082,27 @@
       "title": "Bound By Fate - Cursed Soulmates",
       "created_at": "2026-12-30T08:32:03.802831+00:00",
       "url": "https://store.steampowered.com/app/4374750/"
+    },
+    "epic:59e442a7230d4f5ea04d51c79d4eda1e:2026-12-30T16:00:00+00:00:2026-12-31T16:00:00+00:00": {
+      "title": "Another Crab's Treasure",
+      "created_at": "2026-12-31T02:32:29.833453+00:00",
+      "url": "https://store.epicgames.com/tr/p/another-crabs-treasure-643c46",
+      "skipped": "panel"
+    },
+    "gog:1434460532": {
+      "title": "Anna's Quest",
+      "created_at": "2026-12-31T02:32:29.833453+00:00",
+      "url": "https://www.gog.com/en/game/annas_quest",
+      "skipped": "panel"
+    },
+    "steam:5023050": {
+      "title": "SUMMIT",
+      "created_at": "2026-12-31T02:32:29.833453+00:00",
+      "url": "https://store.steampowered.com/app/5023050/"
     }
   },
   "translation_usage": {
-    "2026-12-30": 355
+    "2026-12-31": 210
   },
   "translation_failures": {
     "steam:5527850": 2
