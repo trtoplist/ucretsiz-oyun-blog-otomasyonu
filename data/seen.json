@@ -2116,10 +2116,21 @@
       "created_at": "2026-12-31T16:32:18.202186+00:00",
       "url": "https://store.epicgames.com/tr/p/payday-3",
       "skipped": "panel"
+    },
+    "steam:4313160": {
+      "title": "Castle of the Winds",
+      "created_at": "2027-01-01T02:31:58.614866+00:00",
+      "url": "https://store.steampowered.com/app/4313160/",
+      "skipped": "panel"
+    },
+    "steam:4766400": {
+      "title": "Fairyland Online",
+      "created_at": "2027-01-01T02:31:58.614866+00:00",
+      "url": "https://store.steampowered.com/app/4766400/"
     }
   },
   "translation_usage": {
-    "2026-12-31": 504
+    "2027-01-01": 264
   },
   "translation_failures": {
     "steam:5527850": 2
