@@ -2127,10 +2127,15 @@
       "title": "Fairyland Online",
       "created_at": "2027-01-01T02:31:58.614866+00:00",
       "url": "https://store.steampowered.com/app/4766400/"
+    },
+    "steam:3764180": {
+      "title": "Lone City",
+      "created_at": "2027-01-01T08:31:56.540805+00:00",
+      "url": "https://store.steampowered.com/app/3764180/"
     }
   },
   "translation_usage": {
-    "2027-01-01": 264
+    "2027-01-01": 555
   },
   "translation_failures": {
     "steam:5527850": 2
