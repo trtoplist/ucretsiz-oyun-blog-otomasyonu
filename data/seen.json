@@ -2143,10 +2143,15 @@
       "title": "Before Tuonela",
       "created_at": "2027-01-01T16:32:02.195135+00:00",
       "url": "https://store.steampowered.com/app/5824390/"
+    },
+    "steam:5825270": {
+      "title": "Vacuum a Million Cubes",
+      "created_at": "2027-01-02T02:31:59.515171+00:00",
+      "url": "https://store.steampowered.com/app/5825270/"
     }
   },
   "translation_usage": {
-    "2027-01-01": 848
+    "2027-01-02": 225
   },
   "translation_failures": {
     "steam:5527850": 2
