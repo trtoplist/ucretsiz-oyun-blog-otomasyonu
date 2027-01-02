@@ -2153,10 +2153,15 @@
       "title": "Celestial Peak",
       "created_at": "2027-01-02T08:32:17.771278+00:00",
       "url": "https://store.steampowered.com/app/5657910/"
+    },
+    "steam:4578730": {
+      "title": "Massive Frontier",
+      "created_at": "2027-01-02T16:31:51.588346+00:00",
+      "url": "https://store.steampowered.com/app/4578730/"
     }
   },
   "translation_usage": {
-    "2027-01-02": 473
+    "2027-01-02": 733
   },
   "translation_failures": {
     "steam:5527850": 2
