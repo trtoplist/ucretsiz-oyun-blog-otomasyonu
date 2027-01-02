@@ -2148,10 +2148,15 @@
       "title": "Vacuum a Million Cubes",
       "created_at": "2027-01-02T02:31:59.515171+00:00",
       "url": "https://store.steampowered.com/app/5825270/"
+    },
+    "steam:5657910": {
+      "title": "Celestial Peak",
+      "created_at": "2027-01-02T08:32:17.771278+00:00",
+      "url": "https://store.steampowered.com/app/5657910/"
     }
   },
   "translation_usage": {
-    "2027-01-02": 225
+    "2027-01-02": 473
   },
   "translation_failures": {
     "steam:5527850": 2
